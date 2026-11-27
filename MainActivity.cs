@@ -5,7 +5,6 @@ using Android.Views;
 using Android.Widget;
 using AndroidX.AppCompat.App;
 using AndroidX.RecyclerView.Widget;
-using TdtOnline.Localization;
 using TdtOnline.Models;
 using TdtOnline.Services;
 
@@ -19,6 +18,9 @@ namespace TdtOnline;
 /// pastillas y las tarjetas son <c>focusable</c> y el foco se pinta con el borde de marca
 /// (<c>card_background.xml</c>). En el movil se toca. No hay dos interfaces que mantener.
 ///
+/// El estado (categorias, busqueda, ultimo canal, atras, teclas) vive en <see cref="HomePresenter"/>,
+/// que se prueba sin dispositivo; aqui solo se pinta y se pasan los toques.
+///
 /// El <c>LEANBACK_LAUNCHER</c> es lo que hace que la aplicacion salga en el lanzador de Android
 /// TV; el <c>LAUNCHER</c> normal, en el del movil.
 /// </remarks>
@@ -29,31 +31,20 @@ namespace TdtOnline;
     LaunchMode = LaunchMode.SingleTop,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.KeyboardHidden)]
 [IntentFilter([Intent.ActionMain], Categories = [Intent.CategoryLauncher, Intent.CategoryLeanbackLauncher])]
-public sealed class MainActivity : AppCompatActivity
+public sealed class MainActivity : AppCompatActivity, IHomeView
 {
-    private ChannelCatalog _catalog = null!;
-    private LogoLoader _logos = null!;
-    private UserPreferences _prefs = null!;
-    private EpgService _epg = null!;
+    private HomePresenter _presenter = null!;
 
     private RecyclerView _categoriesView = null!;
     private RecyclerView _channelsView = null!;
+    private TextView _title = null!;
     private TextView _status = null!;
     private TextView _emptyHint = null!;
     private EditText _search = null!;
     private TextView _lastChannelView = null!;
-    private ImageButton _btnAbout = null!;
 
     private ChannelAdapter _channels = null!;
     private CategoryAdapter _categories = null!;
-
-    private IReadOnlyList<Category> _rawCategories = [];
-    private int _loadedListsVersion;
-    private List<Category> _displayCategories = [];
-    private int _selectedCategoryIndex;
-
-    /// <summary>El canal que se abrio en el reproductor, para devolverle el foco al volver.</summary>
-    private Channel? _lastPlayed;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -61,18 +52,14 @@ public sealed class MainActivity : AppCompatActivity
         SetContentView(Resource.Layout.activity_main);
 
         var cache = CacheDir!.AbsolutePath;
-        _prefs = new UserPreferences(this);
-        _catalog = new ChannelCatalog(cache, _prefs);
-        _logos = new LogoLoader(cache);
-        _epg = EpgService.Shared(cache);
-        Loc.Override = _prefs.Language;
+        var prefs = new UserPreferences(this);
+        _presenter = new HomePresenter(this, new ChannelCatalog(cache, prefs), prefs, EpgService.Shared(cache));
 
-        FindViewById<TextView>(Resource.Id.title)!.Text = Loc.Get("AppTitle");
+        _title = FindViewById<TextView>(Resource.Id.title)!;
         _status = FindViewById<TextView>(Resource.Id.status)!;
         _emptyHint = FindViewById<TextView>(Resource.Id.empty_hint)!;
         _search = FindViewById<EditText>(Resource.Id.search)!;
-        _search.Hint = Loc.Get("SearchHint");
-        _search.TextChanged += (_, _) => ApplySearch();
+        _search.TextChanged += (_, _) => _presenter.ApplySearch();
         _search.EditorAction += (_, args) =>
         {
             // «Buscar» en el teclado: cerrar el teclado y pasar el foco a los resultados.
@@ -84,27 +71,15 @@ public sealed class MainActivity : AppCompatActivity
             }
         };
         _lastChannelView = FindViewById<TextView>(Resource.Id.last_channel)!;
-        _btnAbout = FindViewById<ImageButton>(Resource.Id.btn_about)!;
 
-        _btnAbout.Click += (_, _) => StartActivity(new Intent(this, typeof(AboutActivity)));
-        FindViewById<ImageButton>(Resource.Id.btn_guide)!.Click += (_, _) => StartActivity(new Intent(this, typeof(GuideActivity)));
+        FindViewById<ImageButton>(Resource.Id.btn_about)!.Click += (_, _) => OpenAbout();
+        FindViewById<ImageButton>(Resource.Id.btn_guide)!.Click += (_, _) => OpenGuide();
         FindViewById<ImageButton>(Resource.Id.btn_settings)!.Click += (_, _) => StartActivity(new Intent(this, typeof(SettingsActivity)));
-        _loadedListsVersion = _prefs.ListsVersion;
-
-        _lastChannelView.Click += (_, _) =>
-        {
-            var last = _prefs.LastChannel;
-            if (string.IsNullOrWhiteSpace(last))
-                return;
-
-            var channel = FindChannelByName(last);
-            if (channel is not null)
-                Play(channel);
-        };
+        _lastChannelView.Click += (_, _) => _presenter.PlayLastChannel();
 
         _categoriesView = FindViewById<RecyclerView>(Resource.Id.categories)!;
         _categoriesView.SetLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.Horizontal, false));
-        _categories = new CategoryAdapter(ShowCategory, FocusFirstVisibleCard);
+        _categories = new CategoryAdapter(_presenter.ShowCategory, FocusFirstVisibleCard);
         _categoriesView.SetAdapter(_categories);
 
         // Sin la animacion de «cambiado»: con ella, al marcar la pastilla elegida la RecyclerView
@@ -114,72 +89,80 @@ public sealed class MainActivity : AppCompatActivity
             animator.SupportsChangeAnimations = false;
 
         _channelsView = FindViewById<RecyclerView>(Resource.Id.channels)!;
-        _channelsView.SetLayoutManager(new GridLayoutManager(this, ColumnsForWidth()));
-        _channels = new ChannelAdapter(_logos, _prefs, _epg, Play, ToggleFavorite, CardKey);
+        var metrics = Resources!.DisplayMetrics!;
+        _channelsView.SetLayoutManager(new GridLayoutManager(this, HomeLogic.Columns(metrics.WidthPixels, metrics.Density)));
+        _channels = new ChannelAdapter(new LogoLoader(cache), _presenter, CardKey);
         _channelsView.SetAdapter(_channels);
 
-        _epg.EpgLoaded += () => RunOnUiThread(() => _channels.NotifyDataSetChanged());
-        _catalog.Updated += categories => RunOnUiThread(() =>
-        {
-            // Ha terminado la comprobacion de Free-TV: entran los canales que faltaban.
-            _rawCategories = categories;
-            RebuildDisplayCategories(maintainCategory: true);
-            _status.Text = HomeLogic.ChannelsCountText(_rawCategories);
-        });
+        OnBackPressedDispatcher.AddCallback(this, new BackCallback(_presenter));
 
-        OnBackPressedDispatcher.AddCallback(this, new BackCallback(this));
-
-        _ = LoadAsync(forceRefresh: false);
-        _ = _epg.LoadAsync();
+        _ = _presenter.StartAsync();
     }
 
-    /// <summary>
-    /// Atras en la pantalla de inicio (constitucion mobile 7), con el gesto, el boton o el mando:
-    /// primero cierra el buscador (borra lo escrito o le quita el foco) y, si no hay nada abierto,
-    /// oculta la aplicacion sin cerrarla, para que al volver siga donde estaba.
-    /// </summary>
-    private void OnBack()
+    private sealed class BackCallback(HomePresenter presenter) : AndroidX.Activity.OnBackPressedCallback(true)
     {
-        var back = HomeLogic.Back(SearchText, _search.HasFocus);
-        if (back == HomeBack.HideApp)
-        {
-            MoveTaskToBack(true);
-            return;
-        }
-
-        if (back == HomeBack.ClearSearch)
-            _search.Text = string.Empty;
-        HideKeyboard();
-        _search.ClearFocus();
-        _channelsView.RequestFocus();
-    }
-
-    private sealed class BackCallback(MainActivity owner) : AndroidX.Activity.OnBackPressedCallback(true)
-    {
-        public override void HandleOnBackPressed() => owner.OnBack();
+        public override void HandleOnBackPressed() => presenter.Back();
     }
 
     protected override void OnResume()
     {
         base.OnResume();
-        ApplyLanguage();
-        UpdateLastChannelUi();
+        _ = _presenter.ResumeAsync();
+    }
 
-        // Si en Ajustes cambiaron las listas o se pidio refrescar, se vuelve a cargar todo.
-        if (_prefs.ListsVersion != _loadedListsVersion)
-        {
-            _loadedListsVersion = _prefs.ListsVersion;
-            _ = LoadAsync(forceRefresh: true);
-            return;
-        }
+    public override bool OnKeyDown([Android.Runtime.GeneratedEnum] Keycode keyCode, KeyEvent? e) =>
+        _presenter.KeyDown((int)keyCode, (int)Build.VERSION.SdkInt) || base.OnKeyDown(keyCode, e);
 
-        // Si cambiaron los favoritos desde el reproductor, reconstruir categorias
-        if (_rawCategories.Count > 0)
-        {
-            RebuildDisplayCategories(maintainCategory: true);
-        }
+    // =====================================================================
+    //  IHomeView
+    // =====================================================================
 
-        RestoreFocusToLastPlayed();
+    public string SearchText => _search.Text ?? string.Empty;
+
+    public bool SearchHasFocus => _search.HasFocus;
+
+    public bool IsComputingLayout => _categoriesView.IsComputingLayout || _channelsView.IsComputingLayout;
+
+    public void RunOnUi(Action action) => RunOnUiThread(action);
+
+    public void Post(Action action) => _categoriesView.Post(action);
+
+    public void SetTexts(string title, string searchHint)
+    {
+        _title.Text = title;
+        _search.Hint = searchHint;
+    }
+
+    public void SetStatus(string text) => _status.Text = text;
+
+    public void ShowMessage(string text, bool longDuration) =>
+        Toast.MakeText(this, text, longDuration ? ToastLength.Long : ToastLength.Short)?.Show();
+
+    public void ShowCategories(IReadOnlyList<Category> categories) => _categories.Submit(categories);
+
+    public void MarkCategory(int index) => _categories.Select(index);
+
+    public void ShowChannels(IReadOnlyList<Channel> channels)
+    {
+        _channels.Submit(channels);
+        _channelsView.ScrollToPosition(0);
+    }
+
+    public void RefreshCards() => _channels.NotifyDataSetChanged();
+
+    public void ShowHint(string? hint)
+    {
+        _emptyHint.Visibility = hint is null ? ViewStates.Gone : ViewStates.Visible;
+        if (hint is not null)
+            _emptyHint.Text = hint;
+    }
+
+    public void ShowLastChannel(string? text)
+    {
+        // Invisible y no Gone: asi el recuento de canales se queda a la derecha de su fila.
+        _lastChannelView.Visibility = text is null ? ViewStates.Invisible : ViewStates.Visible;
+        if (text is not null)
+            _lastChannelView.Text = text;
     }
 
     /// <summary>
@@ -191,15 +174,8 @@ public sealed class MainActivity : AppCompatActivity
     /// canal en el que se estaba (2026-09-13). Se hace con Post, despues de que la lista haya
     /// colocado sus tarjetas, y con un segundo intento por si aun no estaba la de ese canal.
     /// </remarks>
-    private void RestoreFocusToLastPlayed()
+    public void FocusCardAt(int position)
     {
-        if (_lastPlayed is null)
-            return;
-
-        var position = _channels.IndexOf(_lastPlayed.Name);
-        if (position < 0)
-            return;
-
         _channelsView.ScrollToPosition(position);
         _channelsView.Post(() =>
         {
@@ -207,6 +183,27 @@ public sealed class MainActivity : AppCompatActivity
                 _channelsView.PostDelayed(() => FocusCard(position), 150);
         });
     }
+
+    public void ClearSearch() => _search.Text = string.Empty;
+
+    public void LeaveSearch()
+    {
+        HideKeyboard();
+        _search.ClearFocus();
+        _channelsView.RequestFocus();
+    }
+
+    public void HideApp() => MoveTaskToBack(true);
+
+    public void OpenPlayer(Channel channel) => StartActivity(PlayerActivity.IntentFor(this, channel));
+
+    public void OpenAbout() => StartActivity(new Intent(this, typeof(AboutActivity)));
+
+    public void OpenGuide() => StartActivity(new Intent(this, typeof(GuideActivity)));
+
+    // =====================================================================
+    //  Foco de la cruceta
+    // =====================================================================
 
     /// <summary>
     /// Abajo desde una pastilla de categoria: a la primera tarjeta que se ve. Sin esto, la cruceta
@@ -238,23 +235,16 @@ public sealed class MainActivity : AppCompatActivity
     private bool CardKey(int position, Keycode key)
     {
         var span = ((GridLayoutManager)_channelsView.GetLayoutManager()!).SpanCount;
-        var dpad = key switch
-        {
-            Keycode.DpadLeft => DpadKey.Left,
-            Keycode.DpadRight => DpadKey.Right,
-            Keycode.DpadUp => DpadKey.Up,
-            Keycode.DpadDown => DpadKey.Down,
-            _ => DpadKey.Other,
-        };
-        switch (HomeLogic.CardKey(position, span, _channels.ItemCount, dpad))
+        switch (_presenter.CardKey(position, span, (int)key))
         {
             case CardKeyAction.Stay:
                 return true;
             case CardKeyAction.FocusCategory:
-                var chip = _categoriesView.GetLayoutManager()?.FindViewByPosition(_selectedCategoryIndex);
+                var selected = _presenter.SelectedCategory;
+                var chip = _categoriesView.GetLayoutManager()?.FindViewByPosition(selected);
                 if (chip is not null)
                     return chip.RequestFocus();
-                _categoriesView.ScrollToPosition(_selectedCategoryIndex);
+                _categoriesView.ScrollToPosition(selected);
                 return false;
             default:
                 return false;
@@ -267,178 +257,10 @@ public sealed class MainActivity : AppCompatActivity
         return holder is not null && holder.ItemView.RequestFocus();
     }
 
-    /// <summary>
-    /// Vuelve a poner los textos fijos de la pantalla en el idioma elegido. Al cambiar de idioma en
-    /// «Acerca de» y volver, las pastillas ya salian traducidas pero el buscador y el recuento se
-    /// quedaban en el idioma anterior (2026-09-29).
-    /// </summary>
-    private void ApplyLanguage()
-    {
-        Loc.Override = _prefs.Language;
-        FindViewById<TextView>(Resource.Id.title)!.Text = Loc.Get("AppTitle");
-        _search.Hint = Loc.Get("SearchHint");
-        if (_rawCategories.Count > 0)
-            _status.Text = HomeLogic.ChannelsCountText(_rawCategories);
-    }
-
-    private void UpdateLastChannelUi()
-    {
-        if (HomeLogic.LastChannelText(_prefs.LastChannel) is { } text)
-        {
-            _lastChannelView.Text = text;
-            _lastChannelView.Visibility = ViewStates.Visible;
-        }
-        else
-        {
-            // Invisible y no Gone: asi el recuento de canales se queda a la derecha de su fila.
-            _lastChannelView.Visibility = ViewStates.Invisible;
-        }
-    }
-
-    private Channel? FindChannelByName(string name) => HomeLogic.FindChannel(_rawCategories, name);
-
-    /// <summary>Tantas columnas como quepan a ~160 dp: cuatro en un movil, siete u ocho en una tele.</summary>
-    private int ColumnsForWidth()
-    {
-        var metrics = Resources!.DisplayMetrics!;
-        return HomeLogic.Columns(metrics.WidthPixels, metrics.Density);
-    }
-
-    private async Task LoadAsync(bool forceRefresh)
-    {
-        _status.Text = Loc.Get("Loading");
-        try
-        {
-            _rawCategories = await _catalog.LoadAsync(forceRefresh);
-            RebuildDisplayCategories(maintainCategory: false);
-            _status.Text = HomeLogic.ChannelsCountText(_rawCategories);
-
-            if (HomeLogic.FailedListsText(_catalog.FailedLists) is { } failed)
-                Toast.MakeText(this, failed, ToastLength.Long)?.Show();
-            if (_rawCategories.Count == 0)
-                _status.Text = Loc.Get("LoadFailed");
-        }
-        catch (Exception)
-        {
-            _status.Text = Loc.Get("LoadFailed");
-        }
-    }
-
-    private void RebuildDisplayCategories(bool maintainCategory)
-    {
-        var currentSelectedName = _selectedCategoryIndex >= 0 && _selectedCategoryIndex < _displayCategories.Count
-            ? _displayCategories[_selectedCategoryIndex].Name
-            : null;
-
-        // Favoritos (siempre el primero, aunque este vacio), Todos y las categorias de las listas.
-        _displayCategories = HomeLogic.DisplayCategories(_rawCategories, _prefs.GetFavorites());
-        _categories.Submit(_displayCategories);
-        var targetIndex = HomeLogic.TargetIndex(_displayCategories, maintainCategory, currentSelectedName);
-        ShowCategory(targetIndex);
-    }
-
-    private void ShowCategory(int index)
-    {
-        if (index < 0 || index >= _displayCategories.Count)
-            return;
-
-        // Si alguna de las dos listas esta en un pase de layout, se vuelve a intentar en el
-        // siguiente ciclo: notificar cambios ahora es justo lo que tumba la aplicacion.
-        if (_categoriesView.IsComputingLayout || _channelsView.IsComputingLayout)
-        {
-            _categoriesView.Post(() => ShowCategory(index));
-            return;
-        }
-
-        _selectedCategoryIndex = index;
-        _categories.Select(index);
-
-        if (SearchText.Length > 0)
-        {
-            // Con texto en el buscador manda la busqueda; la categoria queda marcada para cuando se borre.
-            ApplySearch();
-            return;
-        }
-
-        // Favoritos vacio: se explica como se llena, en vez de dejar la rejilla en blanco.
-        var (channels, hint) = HomeLogic.ShowCategory(_displayCategories, index);
-        _channels.Submit(channels);
-        _channelsView.ScrollToPosition(0);
-        ShowHint(hint);
-    }
-
-    private string SearchText => (_search.Text ?? string.Empty).Trim();
-
-    /// <summary>Filtra por nombre entre todos los canales; sin texto, vuelve a la categoria elegida.</summary>
-    private void ApplySearch()
-    {
-        var text = SearchText;
-        if (text.Length == 0)
-        {
-            ShowCategory(_selectedCategoryIndex);
-            return;
-        }
-
-        var (matches, hint) = HomeLogic.Search(_rawCategories, text);
-        _channels.Submit(matches);
-        _channelsView.ScrollToPosition(0);
-        ShowHint(hint);
-    }
-
-    private void ShowHint(string? hint)
-    {
-        _emptyHint.Visibility = hint is null ? ViewStates.Gone : ViewStates.Visible;
-        if (hint is not null)
-            _emptyHint.Text = hint;
-    }
-
     private void HideKeyboard()
     {
         var imm = (Android.Views.InputMethods.InputMethodManager?)GetSystemService(InputMethodService);
         imm?.HideSoftInputFromWindow(_search.WindowToken, 0);
-    }
-
-    private void ToggleFavorite(Channel channel)
-    {
-        var isFav = _prefs.ToggleFavorite(channel.Name);
-        var msg = HomeLogic.FavoriteToggledText(channel.Name, isFav);
-        Toast.MakeText(this, msg, ToastLength.Short)?.Show();
-
-        RebuildDisplayCategories(maintainCategory: true);
-    }
-
-    private void Play(Channel channel)
-    {
-        _lastPlayed = channel;
-        _prefs.LastChannel = channel.Name;
-        UpdateLastChannelUi();
-        StartActivity(PlayerActivity.IntentFor(this, channel));
-    }
-
-    public override bool OnKeyDown([Android.Runtime.GeneratedEnum] Keycode keyCode, KeyEvent? e)
-    {
-        if (keyCode == Keycode.Info)
-        {
-            StartActivity(new Intent(this, typeof(AboutActivity)));
-            return true;
-        }
-
-        // El boton rojo del mando abre la parrilla (el de «guia» se lo queda el sistema en Android TV).
-        if (keyCode == Keycode.ProgRed)
-        {
-            StartActivity(new Intent(this, typeof(GuideActivity)));
-            return true;
-        }
-
-        // En la tele, el boton de «menu» o el de refrescar del mando vuelve a bajar la lista.
-        if (keyCode == Keycode.Menu || ((int)Build.VERSION.SdkInt >= 28 && keyCode == Keycode.Refresh))
-        {
-            _ = LoadAsync(forceRefresh: true);
-            _ = _epg.LoadAsync(forceRefresh: true);
-            return true;
-        }
-
-        return base.OnKeyDown(keyCode, e);
     }
 
     /// <summary>Escucha las teclas al pulsarlas (no al soltarlas); true = tecla atendida.</summary>
@@ -519,13 +341,7 @@ public sealed class MainActivity : AppCompatActivity
         private sealed class Holder(View view) : RecyclerView.ViewHolder(view);
     }
 
-    private sealed class ChannelAdapter(
-        LogoLoader logos,
-        UserPreferences prefs,
-        EpgService epg,
-        Action<Channel> onPlay,
-        Action<Channel> onToggleFavorite,
-        Func<int, Keycode, bool> onKey) : RecyclerView.Adapter
+    private sealed class ChannelAdapter(LogoLoader logos, HomePresenter presenter, Func<int, Keycode, bool> onKey) : RecyclerView.Adapter
     {
         private IReadOnlyList<Channel> _items = [];
 
@@ -537,48 +353,22 @@ public sealed class MainActivity : AppCompatActivity
 
         public override int ItemCount => _items.Count;
 
-        /// <summary>Posicion del canal con ese nombre en lo que se ve, o -1.</summary>
-        public int IndexOf(string name)
-        {
-            for (var i = 0; i < _items.Count; i++)
-            {
-                if (string.Equals(_items[i].Name, name, StringComparison.OrdinalIgnoreCase))
-                    return i;
-            }
-
-            return -1;
-        }
-
         public override RecyclerView.ViewHolder OnCreateViewHolder(ViewGroup parent, int viewType)
         {
             var view = LayoutInflater.From(parent.Context)!.Inflate(Resource.Layout.item_channel, parent, false)!;
             var holder = new Holder(view);
             view.SetOnKeyListener(new KeyListener((key, _) =>
                 holder.BindingAdapterPosition != RecyclerView.NoPosition && onKey(holder.BindingAdapterPosition, key)));
-
-            view.Click += (_, _) =>
-            {
-                if (holder.BindingAdapterPosition != RecyclerView.NoPosition)
-                    onPlay(_items[holder.BindingAdapterPosition]);
-            };
-
-            view.LongClick += (_, _) =>
-            {
-                if (holder.BindingAdapterPosition != RecyclerView.NoPosition)
-                {
-                    onToggleFavorite(_items[holder.BindingAdapterPosition]);
-                }
-            };
-
-            holder.FavoriteBadge.Click += (_, _) =>
-            {
-                if (holder.BindingAdapterPosition != RecyclerView.NoPosition)
-                {
-                    onToggleFavorite(_items[holder.BindingAdapterPosition]);
-                }
-            };
-
+            view.Click += (_, _) => WithChannel(holder, presenter.Play);
+            view.LongClick += (_, _) => WithChannel(holder, presenter.ToggleFavorite);
+            holder.FavoriteBadge.Click += (_, _) => WithChannel(holder, presenter.ToggleFavorite);
             return holder;
+        }
+
+        private void WithChannel(Holder holder, Action<Channel> action)
+        {
+            if (holder.BindingAdapterPosition != RecyclerView.NoPosition)
+                action(_items[holder.BindingAdapterPosition]);
         }
 
         public override void OnBindViewHolder(RecyclerView.ViewHolder holder, int position)
@@ -588,22 +378,13 @@ public sealed class MainActivity : AppCompatActivity
             h.Name.Text = channel.Name;
             logos.Load(h.Logo, channel.LogoUrl);
 
-            // Estado de favorito
-            var isFav = prefs.IsFavorite(channel.Name);
+            // Estado de favorito y programa en emision segun la guia.
+            var (isFav, program) = presenter.Card(channel);
             h.FavoriteBadge.SetImageResource(isFav ? Resource.Drawable.ic_star_filled : Resource.Drawable.ic_star_outline);
             h.FavoriteBadge.Alpha = isFav ? 1f : 0.55f;
-
-            // Informacion del programa actual en emision segun EPG
-            var prog = epg.GetCurrentProgram(channel.EpgId);
-            if (prog is not null)
-            {
-                h.EpgProgram.Text = $"{prog.StartTime:HH:mm} {prog.Title}";
-                h.EpgProgram.Visibility = ViewStates.Visible;
-            }
-            else
-            {
-                h.EpgProgram.Visibility = ViewStates.Gone;
-            }
+            h.EpgProgram.Visibility = program is null ? ViewStates.Gone : ViewStates.Visible;
+            if (program is not null)
+                h.EpgProgram.Text = program;
         }
 
         private sealed class Holder : RecyclerView.ViewHolder

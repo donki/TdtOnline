@@ -13,15 +13,14 @@ namespace TdtOnline;
 /// TDTChannels o M3U), quitarlas, volver a descargarlas ahora mismo o restaurar la lista por defecto.
 /// </summary>
 /// <remarks>
-/// Cualquier cambio sube <see cref="UserPreferences.ListsVersion"/>; la pantalla principal lo ve al
-/// volver y recarga. Los botones son iconos, como manda la constitucion; la linea de ayuda de
-/// debajo dice que hace cada uno.
+/// Lo que hace cada boton esta en <see cref="SettingsPresenter"/> (probado sin dispositivo); cualquier
+/// cambio sube <see cref="UserPreferences.ListsVersion"/> y la pantalla principal recarga al volver.
+/// Los botones son iconos, como manda la constitucion; la linea de ayuda de debajo dice que hace cada uno.
 /// </remarks>
 [Activity(Label = "TDT Online", ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize)]
-public sealed class SettingsActivity : AppCompatActivity
+public sealed class SettingsActivity : AppCompatActivity, ISettingsView
 {
-    private UserPreferences _prefs = null!;
-    private ChannelCatalog _catalog = null!;
+    private SettingsPresenter _presenter = null!;
     private LinearLayout _lists = null!;
     private EditText _newUrl = null!;
 
@@ -30,9 +29,8 @@ public sealed class SettingsActivity : AppCompatActivity
         base.OnCreate(savedInstanceState);
         SetContentView(Resource.Layout.activity_settings);
 
-        _prefs = new UserPreferences(this);
-        _catalog = new ChannelCatalog(CacheDir!.AbsolutePath, _prefs);
-        Loc.Override = _prefs.Language;
+        var prefs = new UserPreferences(this);
+        _presenter = new SettingsPresenter(this, new ChannelCatalog(CacheDir!.AbsolutePath, prefs), prefs);
 
         FindViewById<TextView>(Resource.Id.title)!.Text = Loc.Get("Settings");
         FindViewById<TextView>(Resource.Id.lists_title)!.Text = Loc.Get("ListsTitle");
@@ -45,69 +43,43 @@ public sealed class SettingsActivity : AppCompatActivity
         {
             if (args.ActionId == Android.Views.InputMethods.ImeAction.Done)
             {
-                AddList();
+                _presenter.Add(_newUrl.Text);
                 args.Handled = true;
             }
         };
 
-        FindViewById<ImageButton>(Resource.Id.btn_add)!.Click += (_, _) => AddList();
-        FindViewById<ImageButton>(Resource.Id.btn_refresh)!.Click += (_, _) =>
-        {
-            _catalog.ClearCache();
-            _prefs.BumpListsVersion();
-            Toast.MakeText(this, Loc.Get("RefreshDone"), ToastLength.Short)?.Show();
-        };
-        FindViewById<ImageButton>(Resource.Id.btn_restore)!.Click += (_, _) =>
-        {
-            _prefs.ListUrls = [ChannelCatalog.DefaultListUrl];
-            _catalog.ClearCache();
-            Toast.MakeText(this, Loc.Get("ListsRestored"), ToastLength.Short)?.Show();
-            RenderLists();
-        };
+        FindViewById<ImageButton>(Resource.Id.btn_add)!.Click += (_, _) => _presenter.Add(_newUrl.Text);
+        FindViewById<ImageButton>(Resource.Id.btn_refresh)!.Click += (_, _) => _presenter.Refresh();
+        FindViewById<ImageButton>(Resource.Id.btn_restore)!.Click += (_, _) => _presenter.Restore();
 
         var close = FindViewById<Button>(Resource.Id.close_button)!;
         close.Text = Loc.Get("Close");
         close.Click += (_, _) => Finish();
 
-        RenderLists();
+        _presenter.ShowLists();
     }
 
-    private void RenderLists()
+    public void ShowMessage(string text) => Toast.MakeText(this, text, ToastLength.Short)?.Show();
+
+    public void ClearInput() => _newUrl.Text = string.Empty;
+
+    public void ShowLists(IReadOnlyList<(string Url, string? Label)> lists)
     {
         _lists.RemoveAllViews();
-        var urls = _prefs.ListUrls;
-        foreach (var url in urls)
+        foreach (var (url, text) in lists)
         {
             var row = LayoutInflater.Inflate(Resource.Layout.item_list_url, _lists, false)!;
             row.FindViewById<TextView>(Resource.Id.url)!.Text = url;
 
             var label = row.FindViewById<TextView>(Resource.Id.label)!;
-            if (SettingsLogic.Label(url) is { } text)
+            if (text is not null)
             {
                 label.Text = text;
                 label.Visibility = ViewStates.Visible;
             }
 
-            row.FindViewById<ImageButton>(Resource.Id.btn_remove)!.Click += (_, _) =>
-            {
-                _prefs.ListUrls = SettingsLogic.Remove(urls, url);
-                Toast.MakeText(this, Loc.Get("ListRemoved"), ToastLength.Short)?.Show();
-                RenderLists();
-            };
-
+            row.FindViewById<ImageButton>(Resource.Id.btn_remove)!.Click += (_, _) => _presenter.Remove(url);
             _lists.AddView(row);
         }
-    }
-
-    private void AddList()
-    {
-        var (message, urls) = SettingsLogic.Add(_newUrl.Text, _prefs.ListUrls);
-        Toast.MakeText(this, Loc.Get(message), ToastLength.Short)?.Show();
-        if (urls is null)
-            return;
-
-        _prefs.ListUrls = urls;
-        _newUrl.Text = string.Empty;
-        RenderLists();
     }
 }

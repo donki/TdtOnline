@@ -15,8 +15,6 @@ namespace TdtOnline;
 [Activity(Label = "TDT Online", ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize)]
 public sealed class AboutActivity : AppCompatActivity
 {
-    private const string ContactEmail = "jsoladelarosa@gmail.com";
-
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
@@ -24,13 +22,13 @@ public sealed class AboutActivity : AppCompatActivity
         Title = Loc.Get("AboutTitle");
 
         FindViewById<TextView>(Resource.Id.about_app_name)!.Text = Loc.Get("AppTitle");
-        FindViewById<TextView>(Resource.Id.about_version)!.Text = $"v{VersionName()}";
+        FindViewById<TextView>(Resource.Id.about_version)!.Text = AboutLogic.VersionText(() => PackageManager?.GetPackageInfo(PackageName!, 0)?.VersionName);
         FindViewById<TextView>(Resource.Id.about_description)!.Text = Loc.Get("AboutDescription");
         FindViewById<TextView>(Resource.Id.about_publisher)!.Text = Loc.Get("Publisher");
 
         FindViewById<TextView>(Resource.Id.contact_title)!.Text = Loc.Get("ContactTitle");
         var contact = FindViewById<Button>(Resource.Id.contact_button)!;
-        contact.Text = ContactEmail;
+        contact.Text = AboutLogic.ContactEmail;
         contact.Click += (_, _) => WriteToAuthor();
         FindViewById<TextView>(Resource.Id.contact_hint)!.Text = Loc.Get("ContactHint");
 
@@ -62,23 +60,11 @@ public sealed class AboutActivity : AppCompatActivity
         close.Click += (_, _) => Finish();
     }
 
-    private string VersionName()
-    {
-        try
-        {
-            return PackageManager?.GetPackageInfo(PackageName!, 0)?.VersionName ?? "?";
-        }
-        catch (Exception)
-        {
-            return "?";
-        }
-    }
-
     private void WriteToAuthor()
     {
         try
         {
-            var intent = new Intent(Intent.ActionSendto, Android.Net.Uri.Parse($"mailto:{ContactEmail}"));
+            var intent = new Intent(Intent.ActionSendto, Android.Net.Uri.Parse(AboutLogic.MailTo));
             intent.PutExtra(Intent.ExtraSubject, Loc.Get("AppTitle"));
             StartActivity(intent);
         }
@@ -91,11 +77,7 @@ public sealed class AboutActivity : AppCompatActivity
     /// <summary>Cambia el idioma, lo guarda y rehace la pantalla; la principal se rehace al volver.</summary>
     private void UseLanguage(string language)
     {
-        if (Loc.Language == language)
-            return;
-
-        new UserPreferences(this).Language = language;
-        Loc.Override = language;
-        Recreate();
+        if (AboutLogic.UseLanguage(new UserPreferences(this), language))
+            Recreate();
     }
 }

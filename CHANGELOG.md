@@ -1,5 +1,26 @@
 # Changelog — TDT Online
 
+### Próxima versión (aún sin número ni paquete, 2026-11-27) — Las pantallas, en presentadores sin Android
+
+Sin paquete: refactorización para las pruebas (General §8.6); **no cambia nada de lo que se ve**.
+
+- Cada actividad solo pinta y pasa los toques; su estado vive en un presentador sin Android:
+  `HomePresenter` (categorías, rejilla, buscador, último canal, atrás, teclas del mando y tarjetas),
+  `PlayerPresenter` (canal, favorito, guía y qué dirección probar al fallar, también la de DMAX),
+  `GuidePresenter`, `SettingsPresenter` y `AboutLogic`. El foco de la cruceta y el teclado siguen en
+  `MainActivity` como antes.
+- El gestor global de excepciones pasa a `ErrorReporter` (registrar, avisar sin cerrar, no lanzar
+  nunca) y la copia en disco y la descarga de los logotipos a `LogoStore`; `TdtApplication` y
+  `LogoLoader` solo los enganchan a Android.
+- El servicio de DMAX y la guía admiten otra dirección para las pruebas, que van contra un servidor
+  local (127.0.0.1): token, emisión, token caducado, directo apagado y comprobación en segundo plano.
+- **Pruebas:** 224 (antes 170); 100 % del código instrumentado y 67,8 % de toda la app con la medida
+  común (antes 46,0 %). Lo que falta es solo el enlace con las vistas de Android.
+
+#### English
+- Refactoring only, nothing visible changes: each screen's state now lives in an Android-free
+  presenter, tested without a device. 224 tests (was 170); 67.8 % of the whole app (was 46.0 %).
+
 ## 2026.11.16.0 — Fuera los emoji: iconos planos
 
 - **Sin emoji en la interfaz** (General §6.2): la pastilla «⭐ Favoritos» pasa a ser «Favoritos» con

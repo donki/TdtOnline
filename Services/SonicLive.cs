@@ -25,6 +25,9 @@ public static class SonicLive
 {
     public const string Prefix = "sonic:";
 
+    /// <summary>El servicio de la plataforma; las pruebas lo cambian por su servidor local.</summary>
+    internal static string BaseUrl = "https://public.aurora.enhanced.live";
+
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
     private static readonly Dictionary<string, string> Tokens = new(StringComparer.Ordinal);
 
@@ -109,7 +112,7 @@ public static class SonicLive
                 return cached;
         }
 
-        var url = $"https://public.aurora.enhanced.live/token?realm={Uri.EscapeDataString(realm)}&deviceId={Guid.NewGuid():N}&shortlived=true";
+        var url = $"{BaseUrl}/token?realm={Uri.EscapeDataString(realm)}&deviceId={Guid.NewGuid():N}&shortlived=true";
         using var stream = await Http.GetStreamAsync(url, cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
         var token = TokenFrom(document.RootElement);
@@ -123,7 +126,7 @@ public static class SonicLive
     private static async Task<string[]> PlaybackAsync(string token, string channelId, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get,
-            $"https://public.aurora.enhanced.live/playback/channelPlaybackInfo/{Uri.EscapeDataString(channelId)}?usePreAuth=true");
+            $"{BaseUrl}/playback/channelPlaybackInfo/{Uri.EscapeDataString(channelId)}?usePreAuth=true");
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
 
         using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);

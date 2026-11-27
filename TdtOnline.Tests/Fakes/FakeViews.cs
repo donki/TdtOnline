@@ -1,0 +1,125 @@
+using TdtOnline.Models;
+using TdtOnline.Services;
+
+namespace TdtOnline.Tests.Fakes;
+
+/// <summary>La pantalla principal sin Android: apunta lo que se le pide pintar.</summary>
+public sealed class FakeHomeView : IHomeView
+{
+    public string SearchText { get; set; } = string.Empty;
+    public bool SearchHasFocus { get; set; }
+    public bool IsComputingLayout { get; set; }
+    public bool ThrowOnShowCategories { get; set; }
+
+    public List<Action> Posted { get; } = [];
+    public string? Title { get; private set; }
+    public string? SearchHint { get; private set; }
+    public List<string> Statuses { get; } = [];
+    public List<(string Text, bool Long)> Messages { get; } = [];
+    public IReadOnlyList<Category> Categories { get; private set; } = [];
+    public List<int> Marked { get; } = [];
+    public IReadOnlyList<Channel> Channels { get; private set; } = [];
+    public int Refreshes { get; private set; }
+    public string? Hint { get; private set; } = "sin tocar";
+    public string? LastChannel { get; private set; } = "sin tocar";
+    public List<int> FocusedCards { get; } = [];
+    public int Cleared { get; private set; }
+    public int Left { get; private set; }
+    public int Hidden { get; private set; }
+    public List<string> Opened { get; } = [];
+
+    public void RunOnUi(Action action) => action();
+    public void Post(Action action) => Posted.Add(action);
+
+    public void SetTexts(string title, string searchHint)
+    {
+        Title = title;
+        SearchHint = searchHint;
+    }
+
+    public void SetStatus(string text)
+    {
+        lock (Statuses)
+            Statuses.Add(text);
+    }
+
+    public void ShowMessage(string text, bool longDuration) => Messages.Add((text, longDuration));
+
+    public void ShowCategories(IReadOnlyList<Category> categories)
+    {
+        if (ThrowOnShowCategories)
+            throw new InvalidOperationException("prueba");
+        Categories = categories;
+    }
+
+    public void MarkCategory(int index) => Marked.Add(index);
+    public void ShowChannels(IReadOnlyList<Channel> channels) => Channels = channels;
+    public void RefreshCards() => Refreshes++;
+    public void ShowHint(string? hint) => Hint = hint;
+    public void ShowLastChannel(string? text) => LastChannel = text;
+    public void FocusCardAt(int position) => FocusedCards.Add(position);
+
+    public void ClearSearch()
+    {
+        Cleared++;
+        SearchText = string.Empty;
+    }
+
+    public void LeaveSearch() => Left++;
+    public void HideApp() => Hidden++;
+    public void OpenPlayer(Channel channel) => Opened.Add("player:" + channel.Name);
+    public void OpenAbout() => Opened.Add("about");
+    public void OpenGuide() => Opened.Add("guide");
+}
+
+/// <summary>El reproductor sin ExoPlayer.</summary>
+public sealed class FakePlayerView : IPlayerView
+{
+    public bool HasPlayer { get; set; } = true;
+    public string? Title { get; private set; }
+    public List<bool> Favorite { get; } = [];
+    public List<string> Messages { get; } = [];
+    public List<(string Info, string? Description)> Programs { get; } = [];
+    public List<string?> Errors { get; } = [];
+    public List<string> Played { get; } = [];
+
+    public void RunOnUi(Action action) => action();
+    public void SetTitle(string name) => Title = name;
+    public void SetFavorite(bool isFavorite) => Favorite.Add(isFavorite);
+    public void ShowMessage(string text) => Messages.Add(text);
+    public void ShowProgram(string info, string? description) => Programs.Add((info, description));
+    public void ShowError(string? text) => Errors.Add(text);
+    public void PlayUrl(string url) => Played.Add(url);
+}
+
+/// <summary>La parrilla sin Android.</summary>
+public sealed class FakeGuideView : IGuideView
+{
+    public string? Clock { get; private set; }
+    public List<IReadOnlyList<Channel>> Rows { get; } = [];
+    public string? Empty { get; private set; } = "sin tocar";
+    public List<string> Opened { get; } = [];
+
+    public void RunOnUi(Action action) => action();
+    public void SetClock(string text) => Clock = text;
+    public void ShowRows(IReadOnlyList<Channel> channels)
+    {
+        lock (Rows)
+            Rows.Add(channels);
+    }
+
+    public void ShowEmpty(string? text) => Empty = text;
+    public void OpenPlayer(Channel channel) => Opened.Add(channel.Name);
+}
+
+/// <summary>Ajustes sin Android.</summary>
+public sealed class FakeSettingsView : ISettingsView
+{
+    public List<string> Messages { get; } = [];
+    public IReadOnlyList<(string Url, string? Label)> Lists { get; private set; } = [];
+    public int Cleared { get; private set; }
+
+    public void ShowMessage(string text) => Messages.Add(text);
+    public void ShowLists(IReadOnlyList<(string Url, string? Label)> lists) => Lists = lists;
+    public void ClearInput() => Cleared++;
+}

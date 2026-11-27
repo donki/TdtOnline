@@ -1,5 +1,4 @@
-﻿using Android.Content;
-using Android.Content.PM;
+﻿using Android.Content.PM;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
@@ -17,25 +16,20 @@ namespace TdtOnline;
 /// </summary>
 /// <remarks>
 /// Solo salen los canales que tienen guia (la de TDTChannels), en el orden de la lista y con los
-/// favoritos delante. No es una rejilla a escala de tiempo: en una tele a tres metros lo que se lee
-/// es «ahora» y «luego», y las tarjetas de ancho fijo se recorren mejor con la cruceta.
+/// favoritos delante (<see cref="GuidePresenter"/>, probado sin dispositivo). No es una rejilla a
+/// escala de tiempo: en una tele a tres metros lo que se lee es «ahora» y «luego», y las tarjetas de
+/// ancho fijo se recorren mejor con la cruceta.
 /// </remarks>
 [Activity(Label = "TDT Online", ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize)]
-public sealed class GuideActivity : AppCompatActivity
+public sealed class GuideActivity : AppCompatActivity, IGuideView
 {
     private const int ProgramsPerChannel = GuideLogic.ProgramsPerChannel;
 
-    private ChannelCatalog _catalog = null!;
-    private LogoLoader _logos = null!;
-    private UserPreferences _prefs = null!;
-    private EpgService _epg = null!;
+    private GuidePresenter _presenter = null!;
 
-    private RecyclerView _rows = null!;
     private TextView _empty = null!;
     private TextView _clock = null!;
     private RowAdapter _adapter = null!;
-
-    private IReadOnlyList<Category> _categories = [];
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -43,66 +37,45 @@ public sealed class GuideActivity : AppCompatActivity
         SetContentView(Resource.Layout.activity_guide);
 
         var cache = CacheDir!.AbsolutePath;
-        _prefs = new UserPreferences(this);
-        _catalog = new ChannelCatalog(cache, _prefs);
-        _logos = new LogoLoader(cache);
-        _epg = EpgService.Shared(cache);
-        Loc.Override = _prefs.Language;
+        var prefs = new UserPreferences(this);
+        var epg = EpgService.Shared(cache);
+        _presenter = new GuidePresenter(this, new ChannelCatalog(cache, prefs), prefs, epg);
 
         FindViewById<TextView>(Resource.Id.title)!.Text = Loc.Get("Guide");
         _clock = FindViewById<TextView>(Resource.Id.clock)!;
         _empty = FindViewById<TextView>(Resource.Id.empty)!;
-        _rows = FindViewById<RecyclerView>(Resource.Id.rows)!;
-        _rows.SetLayoutManager(new LinearLayoutManager(this));
-        _adapter = new RowAdapter(_logos, _epg, Play);
-        _rows.SetAdapter(_adapter);
+        var rows = FindViewById<RecyclerView>(Resource.Id.rows)!;
+        rows.SetLayoutManager(new LinearLayoutManager(this));
+        _adapter = new RowAdapter(new LogoLoader(cache), epg, _presenter.Play);
+        rows.SetAdapter(_adapter);
 
-        _epg.EpgLoaded += () => RunOnUiThread(Rebuild);
-        _catalog.Updated += categories => RunOnUiThread(() => { _categories = categories; Rebuild(); });
-
-        _ = LoadAsync();
+        _ = _presenter.StartAsync();
     }
 
     protected override void OnResume()
     {
         base.OnResume();
-        _clock.Text = DateTime.Now.ToString("HH:mm");
-        if (_categories.Count > 0)
-            Rebuild();
+        _presenter.Resume(DateTime.Now);
     }
 
-    private async Task LoadAsync()
+    // =====================================================================
+    //  IGuideView
+    // =====================================================================
+
+    public void RunOnUi(Action action) => RunOnUiThread(action);
+
+    public void SetClock(string text) => _clock.Text = text;
+
+    public void ShowRows(IReadOnlyList<Channel> channels) => _adapter.Submit(channels);
+
+    public void ShowEmpty(string? text)
     {
-        try
-        {
-            _categories = await _catalog.LoadAsync();
-        }
-        catch (Exception)
-        {
-            _categories = [];
-        }
-
-        Rebuild();
-        await _epg.LoadAsync();
+        _empty.Visibility = text is null ? ViewStates.Gone : ViewStates.Visible;
+        if (text is not null)
+            _empty.Text = text;
     }
 
-    /// <summary>Canales con guia, sin repetir, favoritos delante.</summary>
-    private void Rebuild()
-    {
-        // Los canales con guia, cada uno una vez, con los favoritos delante.
-        var ordered = GuideLogic.Rows(_categories, _prefs.GetFavorites(), _epg.Has);
-        _adapter.Submit(ordered);
-
-        _empty.Visibility = ordered.Count == 0 ? ViewStates.Visible : ViewStates.Gone;
-        if (ordered.Count == 0)
-            _empty.Text = GuideLogic.EmptyText(_epg.IsLoaded);
-    }
-
-    private void Play(Channel channel)
-    {
-        _prefs.LastChannel = channel.Name;
-        StartActivity(PlayerActivity.IntentFor(this, channel));
-    }
+    public void OpenPlayer(Channel channel) => StartActivity(PlayerActivity.IntentFor(this, channel));
 
     // =====================================================================
     //  Adaptadores

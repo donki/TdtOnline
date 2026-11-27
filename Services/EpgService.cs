@@ -14,6 +14,7 @@ public sealed class EpgService
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(25) };
     private readonly string _cachePath;
+    private readonly string _url;
     private readonly Dictionary<string, List<EpgProgram>> _epgData = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
 
@@ -25,9 +26,11 @@ public sealed class EpgService
     /// <summary>Cuando se cargo la guia que hay en memoria; MinValue si no hay ninguna.</summary>
     private DateTime _loadedAtUtc = DateTime.MinValue;
 
-    internal EpgService(string cacheDirectory)
+    /// <param name="url">De donde se baja; las pruebas ponen su servidor local.</param>
+    internal EpgService(string cacheDirectory, string url = EpgUrl)
     {
         _cachePath = Path.Combine(cacheDirectory, "epg.json");
+        _url = url;
     }
 
     /// <summary>
@@ -77,7 +80,7 @@ public sealed class EpgService
         {
             try
             {
-                json = await _http.GetStringAsync(EpgUrl, cancellationToken).ConfigureAwait(false);
+                json = await _http.GetStringAsync(_url, cancellationToken).ConfigureAwait(false);
                 Directory.CreateDirectory(Path.GetDirectoryName(_cachePath)!);
                 await File.WriteAllTextAsync(_cachePath, json, cancellationToken).ConfigureAwait(false);
             }

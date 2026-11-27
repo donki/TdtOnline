@@ -118,6 +118,22 @@ public static class HomeLogic
 
     public static string FavoriteToggledText(string channel, bool added) =>
         Loc.Format(added ? "FavoriteAdded" : "FavoriteRemoved", channel);
+
+    /// <summary>Posicion del canal con ese nombre en lo que se ve, o -1.</summary>
+    public static int IndexOf(IReadOnlyList<Channel> channels, string name)
+    {
+        for (var i = 0; i < channels.Count; i++)
+        {
+            if (string.Equals(channels[i].Name, name, StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>El programa de la tarjeta («21:00 Telediario»), o null si no hay guia (se oculta).</summary>
+    public static string? ProgramText(EpgProgram? program) =>
+        program is null ? null : $"{program.StartTime:HH:mm} {program.Title}";
 }
 
 /// <summary>Logica de la parrilla: que canales salen, en que orden y como se pinta cada programa.</summary>
@@ -144,6 +160,38 @@ public static class GuideLogic
             return (p.TimeRange, false, 0);
         var length = Math.Max(1, p.EndEpochSeconds - p.StartEpochSeconds);
         return ($"{Loc.Get("NowLabel")} · {p.TimeRange}", true, (int)(1000 * (nowEpochSeconds - p.StartEpochSeconds) / length));
+    }
+}
+
+/// <summary>Logica de «Acerca de»: la version, el correo y el cambio de idioma.</summary>
+public static class AboutLogic
+{
+    public const string ContactEmail = "jsoladelarosa@gmail.com";
+
+    public static string MailTo => $"mailto:{ContactEmail}";
+
+    /// <summary>«v2026.11.16.0»; «v?» si el sistema no la da o falla al pedirla.</summary>
+    public static string VersionText(Func<string?> versionName)
+    {
+        try
+        {
+            return $"v{versionName() ?? "?"}";
+        }
+        catch (Exception)
+        {
+            return "v?";
+        }
+    }
+
+    /// <summary>Cambia el idioma y lo guarda; true si ha cambiado (hay que rehacer la pantalla).</summary>
+    public static bool UseLanguage(UserPreferences prefs, string language)
+    {
+        if (Loc.Language == language)
+            return false;
+
+        prefs.Language = language;
+        Loc.Override = language;
+        return true;
     }
 }
 

@@ -1,0 +1,365 @@
+using TdtOnline.Localization;
+using TdtOnline.Models;
+
+namespace TdtOnline.Services;
+
+/// <summary>
+/// Codigos de tecla de Android que mira la aplicacion. En la app salen de <c>Android.Views.Keycode</c>;
+/// en las pruebas (sin Android) son los mismos numeros del SDK.
+/// </summary>
+public static class KeyCodes
+{
+#if ANDROID
+    public const int DpadUp = (int)Android.Views.Keycode.DpadUp;
+    public const int DpadDown = (int)Android.Views.Keycode.DpadDown;
+    public const int DpadLeft = (int)Android.Views.Keycode.DpadLeft;
+    public const int DpadRight = (int)Android.Views.Keycode.DpadRight;
+    public const int Menu = (int)Android.Views.Keycode.Menu;
+    public const int ButtonY = (int)Android.Views.Keycode.ButtonY;
+    public const int Info = (int)Android.Views.Keycode.Info;
+    public const int ProgRed = (int)Android.Views.Keycode.ProgRed;
+    public const int ProgYellow = (int)Android.Views.Keycode.ProgYellow;
+    // Solo es el numero: la version (Android 9) se mira al atender la tecla, en HomePresenter.KeyDown.
+#pragma warning disable CA1416
+    public const int Refresh = (int)Android.Views.Keycode.Refresh;
+#pragma warning restore CA1416
+#else
+    public const int DpadUp = 19;
+    public const int DpadDown = 20;
+    public const int DpadLeft = 21;
+    public const int DpadRight = 22;
+    public const int Menu = 82;
+    public const int ButtonY = 100;
+    public const int Info = 165;
+    public const int ProgRed = 183;
+    public const int ProgYellow = 185;
+    public const int Refresh = 285;
+#endif
+
+    /// <summary>La tecla de la cruceta que es, o <see cref="DpadKey.Other"/>.</summary>
+    public static DpadKey Dpad(int keyCode) => keyCode switch
+    {
+        DpadLeft => DpadKey.Left,
+        DpadRight => DpadKey.Right,
+        DpadUp => DpadKey.Up,
+        DpadDown => DpadKey.Down,
+        _ => DpadKey.Other,
+    };
+}
+
+/// <summary>Lo que la pantalla principal tiene que pintar o hacer en Android; lo implementa <c>MainActivity</c>.</summary>
+public interface IHomeView
+{
+    /// <summary>Lo escrito en el buscador, tal cual.</summary>
+    string SearchText { get; }
+
+    bool SearchHasFocus { get; }
+
+    /// <summary>Alguna de las dos listas esta en un pase de layout: no se les puede notificar nada.</summary>
+    bool IsComputingLayout { get; }
+
+    void RunOnUi(Action action);
+
+    /// <summary>Lo vuelve a intentar en el siguiente ciclo de la interfaz.</summary>
+    void Post(Action action);
+
+    void SetTexts(string title, string searchHint);
+
+    void SetStatus(string text);
+
+    void ShowMessage(string text, bool longDuration);
+
+    void ShowCategories(IReadOnlyList<Category> categories);
+
+    void MarkCategory(int index);
+
+    /// <summary>Pone los canales en la rejilla y la sube al principio.</summary>
+    void ShowChannels(IReadOnlyList<Channel> channels);
+
+    /// <summary>Vuelve a pintar las tarjetas (ha llegado la guia).</summary>
+    void RefreshCards();
+
+    /// <summary>El aviso de debajo de la rejilla; null = oculto.</summary>
+    void ShowHint(string? hint);
+
+    /// <summary>La fila del ultimo canal; null = invisible.</summary>
+    void ShowLastChannel(string? text);
+
+    /// <summary>Lleva el foco a la tarjeta de esa posicion (con su segundo intento).</summary>
+    void FocusCardAt(int position);
+
+    void ClearSearch();
+
+    /// <summary>Cierra el teclado, quita el foco al buscador y lo pasa a la rejilla.</summary>
+    void LeaveSearch();
+
+    void HideApp();
+
+    void OpenPlayer(Channel channel);
+
+    void OpenAbout();
+
+    void OpenGuide();
+}
+
+/// <summary>
+/// El estado de la pantalla principal (categorias, rejilla, buscador, ultimo canal, atras y teclas)
+/// sin Android, para probarlo (General 8.6). La actividad solo pinta y pasa los toques.
+/// </summary>
+public sealed class HomePresenter
+{
+    private readonly IHomeView _view;
+    private readonly ChannelCatalog _catalog;
+    private readonly UserPreferences _prefs;
+    private readonly EpgService _epg;
+
+    private IReadOnlyList<Category> _raw = [];
+    private List<Category> _display = [];
+    private IReadOnlyList<Channel> _visible = [];
+    private int _loadedListsVersion;
+
+    /// <summary>El canal que se abrio en el reproductor, para devolverle el foco al volver.</summary>
+    private Channel? _lastPlayed;
+
+    public HomePresenter(IHomeView view, ChannelCatalog catalog, UserPreferences prefs, EpgService epg)
+    {
+        _view = view;
+        _catalog = catalog;
+        _prefs = prefs;
+        _epg = epg;
+        Loc.Override = prefs.Language;
+        _loadedListsVersion = prefs.ListsVersion;
+    }
+
+    public int SelectedCategory { get; private set; }
+
+    public IReadOnlyList<Category> DisplayCategories => _display;
+
+    /// <summary>Los canales que hay ahora en la rejilla.</summary>
+    public IReadOnlyList<Channel> Visible => _visible;
+
+    private string SearchText => (_view.SearchText ?? string.Empty).Trim();
+
+    /// <summary>Al crear la pantalla: textos, avisos de la guia y de la lista, y la primera carga.</summary>
+    public Task StartAsync()
+    {
+        _view.SetTexts(Loc.Get("AppTitle"), Loc.Get("SearchHint"));
+        _epg.EpgLoaded += () => _view.RunOnUi(_view.RefreshCards);
+        // Ha terminado la comprobacion de Free-TV: entran los canales que faltaban.
+        _catalog.Updated += categories => _view.RunOnUi(() => OnCatalogUpdated(categories));
+        return Task.WhenAll(LoadAsync(forceRefresh: false), _epg.LoadAsync());
+    }
+
+    public void OnCatalogUpdated(IReadOnlyList<Category> categories)
+    {
+        _raw = categories;
+        Rebuild(maintainCategory: true);
+        _view.SetStatus(HomeLogic.ChannelsCountText(_raw));
+    }
+
+    /// <summary>
+    /// Al volver a la pantalla: el idioma, el ultimo canal, recargar si en Ajustes cambiaron las
+    /// listas y, si no, rehacer las categorias (por los favoritos del reproductor) y devolver el foco
+    /// a la tarjeta del canal que se acaba de ver.
+    /// </summary>
+    public Task ResumeAsync()
+    {
+        ApplyLanguage();
+        UpdateLastChannel();
+
+        if (_prefs.ListsVersion != _loadedListsVersion)
+        {
+            _loadedListsVersion = _prefs.ListsVersion;
+            return LoadAsync(forceRefresh: true);
+        }
+
+        if (_raw.Count > 0)
+            Rebuild(maintainCategory: true);
+
+        RestoreFocusToLastPlayed();
+        return Task.CompletedTask;
+    }
+
+    private void RestoreFocusToLastPlayed()
+    {
+        if (_lastPlayed is null)
+            return;
+
+        var position = HomeLogic.IndexOf(_visible, _lastPlayed.Name);
+        if (position >= 0)
+            _view.FocusCardAt(position);
+    }
+
+    /// <summary>
+    /// Vuelve a poner los textos fijos en el idioma elegido: al cambiarlo en «Acerca de» y volver, el
+    /// buscador y el recuento se quedaban en el anterior (2026-09-29).
+    /// </summary>
+    private void ApplyLanguage()
+    {
+        Loc.Override = _prefs.Language;
+        _view.SetTexts(Loc.Get("AppTitle"), Loc.Get("SearchHint"));
+        if (_raw.Count > 0)
+            _view.SetStatus(HomeLogic.ChannelsCountText(_raw));
+    }
+
+    private void UpdateLastChannel() => _view.ShowLastChannel(HomeLogic.LastChannelText(_prefs.LastChannel));
+
+    /// <summary>Toque en la fila del ultimo canal: se vuelve a abrir.</summary>
+    public void PlayLastChannel()
+    {
+        var last = _prefs.LastChannel;
+        if (string.IsNullOrWhiteSpace(last))
+            return;
+
+        if (HomeLogic.FindChannel(_raw, last) is { } channel)
+            Play(channel);
+    }
+
+    public async Task LoadAsync(bool forceRefresh)
+    {
+        _view.SetStatus(Loc.Get("Loading"));
+        try
+        {
+            _raw = await _catalog.LoadAsync(forceRefresh);
+            Rebuild(maintainCategory: false);
+            _view.SetStatus(HomeLogic.ChannelsCountText(_raw));
+
+            if (HomeLogic.FailedListsText(_catalog.FailedLists) is { } failed)
+                _view.ShowMessage(failed, longDuration: true);
+            if (_raw.Count == 0)
+                _view.SetStatus(Loc.Get("LoadFailed"));
+        }
+        catch (Exception)
+        {
+            _view.SetStatus(Loc.Get("LoadFailed"));
+        }
+    }
+
+    private void Rebuild(bool maintainCategory)
+    {
+        var currentName = SelectedCategory >= 0 && SelectedCategory < _display.Count ? _display[SelectedCategory].Name : null;
+
+        // Favoritos (siempre el primero, aunque este vacio), Todos y las categorias de las listas.
+        _display = HomeLogic.DisplayCategories(_raw, _prefs.GetFavorites());
+        _view.ShowCategories(_display);
+        ShowCategory(HomeLogic.TargetIndex(_display, maintainCategory, currentName));
+    }
+
+    /// <summary>Abre una pastilla (tocada, o con el foco encima en la tele).</summary>
+    public void ShowCategory(int index)
+    {
+        if (index < 0 || index >= _display.Count)
+            return;
+
+        // Si alguna de las dos listas esta en un pase de layout, se vuelve a intentar en el
+        // siguiente ciclo: notificar cambios ahora es justo lo que tumba la aplicacion.
+        if (_view.IsComputingLayout)
+        {
+            _view.Post(() => ShowCategory(index));
+            return;
+        }
+
+        SelectedCategory = index;
+        _view.MarkCategory(index);
+
+        if (SearchText.Length > 0)
+        {
+            // Con texto en el buscador manda la busqueda; la categoria queda marcada para cuando se borre.
+            ApplySearch();
+            return;
+        }
+
+        // Favoritos vacio: se explica como se llena, en vez de dejar la rejilla en blanco.
+        var (channels, hint) = HomeLogic.ShowCategory(_display, index);
+        ShowChannels(channels, hint);
+    }
+
+    /// <summary>Filtra por nombre entre todos los canales; sin texto, vuelve a la categoria elegida.</summary>
+    public void ApplySearch()
+    {
+        var text = SearchText;
+        if (text.Length == 0)
+        {
+            ShowCategory(SelectedCategory);
+            return;
+        }
+
+        var (matches, hint) = HomeLogic.Search(_raw, text);
+        ShowChannels(matches, hint);
+    }
+
+    private void ShowChannels(IReadOnlyList<Channel> channels, string? hint)
+    {
+        _visible = channels;
+        _view.ShowChannels(channels);
+        _view.ShowHint(hint);
+    }
+
+    /// <summary>
+    /// Atras (constitucion mobile 7): primero cierra el buscador (borra lo escrito o le quita el foco)
+    /// y, si no hay nada abierto, oculta la aplicacion sin cerrarla.
+    /// </summary>
+    public void Back()
+    {
+        var back = HomeLogic.Back(SearchText, _view.SearchHasFocus);
+        if (back == HomeBack.HideApp)
+        {
+            _view.HideApp();
+            return;
+        }
+
+        if (back == HomeBack.ClearSearch)
+            _view.ClearSearch();
+        _view.LeaveSearch();
+    }
+
+    /// <summary>La cruceta en una tarjeta (ver <see cref="HomeLogic.CardKey"/>).</summary>
+    public CardKeyAction CardKey(int position, int span, int keyCode) =>
+        HomeLogic.CardKey(position, span, _visible.Count, KeyCodes.Dpad(keyCode));
+
+    /// <summary>Lo que se pinta en una tarjeta ademas del nombre y el logotipo.</summary>
+    public (bool IsFavorite, string? Program) Card(Channel channel) =>
+        (_prefs.IsFavorite(channel.Name), HomeLogic.ProgramText(_epg.GetCurrentProgram(channel.EpgId)));
+
+    public void ToggleFavorite(Channel channel)
+    {
+        var isFav = _prefs.ToggleFavorite(channel.Name);
+        _view.ShowMessage(HomeLogic.FavoriteToggledText(channel.Name, isFav), longDuration: false);
+        Rebuild(maintainCategory: true);
+    }
+
+    public void Play(Channel channel)
+    {
+        _lastPlayed = channel;
+        _prefs.LastChannel = channel.Name;
+        UpdateLastChannel();
+        _view.OpenPlayer(channel);
+    }
+
+    /// <summary>Las teclas del mando de la pantalla; true = atendida.</summary>
+    public bool KeyDown(int keyCode, int sdk)
+    {
+        if (keyCode == KeyCodes.Info)
+        {
+            _view.OpenAbout();
+            return true;
+        }
+
+        // El boton rojo del mando abre la parrilla (el de «guia» se lo queda el sistema en Android TV).
+        if (keyCode == KeyCodes.ProgRed)
+        {
+            _view.OpenGuide();
+            return true;
+        }
+
+        // En la tele, el boton de «menu» o el de refrescar del mando vuelve a bajar la lista.
+        if (keyCode == KeyCodes.Menu || (sdk >= 28 && keyCode == KeyCodes.Refresh))
+        {
+            _ = LoadAsync(forceRefresh: true);
+            _ = _epg.LoadAsync(forceRefresh: true);
+            return true;
+        }
+
+        return false;
+    }
+}

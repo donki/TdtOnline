@@ -2,9 +2,10 @@
 
   <!--
     Pruebas de la logica de TDT Online. La app es .NET para Android (net10.0-android36.0) y no se
-    puede referenciar desde net10.0: se enlazan los ficheros puros (sin Android.*). La interfaz
-    (actividades), las preferencias de Android (SharedPreferences) y los logotipos (Bitmap) quedan
-    fuera; UserPreferences se sustituye por un doble de prueba en Fakes/.
+    puede referenciar desde net10.0: se enlazan los ficheros puros (sin Android.*). Las actividades
+    solo pintan: su estado esta en los presentadores (HomePresenter, PlayerPresenter...), que si se
+    enlazan. Quedan fuera las vistas, las preferencias de Android (SharedPreferences) y decodificar
+    los logotipos (Bitmap); UserPreferences se sustituye por un doble de prueba en Fakes/.
   -->
 
   <PropertyGroup>
@@ -48,6 +49,12 @@
     <Compile Include="..\Services\ScreenLogic.cs" Link="App\Services\ScreenLogic.cs" />
     <Compile Include="..\Services\StreamFailover.cs" Link="App\Services\StreamFailover.cs" />
     <Compile Include="..\Services\InlineIcons.cs" Link="App\Services\InlineIcons.cs" />
+    <Compile Include="..\Services\HomePresenter.cs" Link="App\Services\HomePresenter.cs" />
+    <Compile Include="..\Services\PlayerPresenter.cs" Link="App\Services\PlayerPresenter.cs" />
+    <Compile Include="..\Services\GuidePresenter.cs" Link="App\Services\GuidePresenter.cs" />
+    <Compile Include="..\Services\SettingsPresenter.cs" Link="App\Services\SettingsPresenter.cs" />
+    <Compile Include="..\Services\ErrorReporter.cs" Link="App\Services\ErrorReporter.cs" />
+    <Compile Include="..\Services\LogoStore.cs" Link="App\Services\LogoStore.cs" />
   </ItemGroup>
 
 </Project>

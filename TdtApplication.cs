@@ -17,13 +17,13 @@ namespace TdtOnline;
 /// ganchos: <see cref="AndroidEnvironment.UnhandledExceptionRaiser"/> (lo que sube por un
 /// manejador de Android, como un Click; con <c>Handled = true</c> no se cierra),
 /// <see cref="AppDomain.UnhandledException"/> (solo se puede registrar) y
-/// <see cref="TaskScheduler.UnobservedTaskException"/> (un <c>_ = TareaAsync()</c> que falla).
+/// <see cref="TaskScheduler.UnobservedTaskException"/> (un <c>_ = TareaAsync()</c> que falla). Lo que hace cada gancho esta en
+/// <see cref="ErrorReporter"/>, probado sin dispositivo.
 /// </remarks>
 [Application]
 public sealed class TdtApplication : Application
 {
     private const string Tag = "TdtOnline";
-    private static ErrorLog? _log;
 
     public TdtApplication(IntPtr handle, JniHandleOwnership transfer) : base(handle, transfer)
     {
@@ -32,7 +32,8 @@ public sealed class TdtApplication : Application
     public override void OnCreate()
     {
         base.OnCreate();
-        _log = new ErrorLog(Path.Combine(FilesDir!.AbsolutePath, "errors.log"));
+        var reporter = new ErrorReporter(new ErrorLog(Path.Combine(FilesDir!.AbsolutePath, "errors.log")),
+            message => Log.Error(Tag, message), ShowNotice);
 
         // El idioma elegido en «Acerca de», para que el aviso salga en el del usuario desde el arranque.
         Loc.Override = new UserPreferences(this).Language;
@@ -40,54 +41,26 @@ public sealed class TdtApplication : Application
         AndroidEnvironment.UnhandledExceptionRaiser += (_, e) =>
         {
             e.Handled = true;
-            Report(e.Exception, "android");
+            reporter.Report(e.Exception, "android");
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-        {
-            if (e.ExceptionObject is Exception ex)
-                Report(ex, "appdomain");
-        };
-        TaskScheduler.UnobservedTaskException += (_, e) =>
-        {
-            e.SetObserved();
-            Report(e.Exception, "task");
-        };
+        AppDomain.CurrentDomain.UnhandledException += reporter.OnUnhandledException;
+        TaskScheduler.UnobservedTaskException += reporter.OnUnobservedTaskException;
     }
 
-    /// <summary>Registra el error con su traza y avisa sin cerrar. Nunca lanza.</summary>
-    public static void Report(Exception ex, string source)
+    /// <summary>El aviso breve, en el hilo de la interfaz; si no se puede, queda registrado igual.</summary>
+    private static void ShowNotice()
     {
-        try
+        var context = Android.App.Application.Context;
+        new Android.OS.Handler(Android.OS.Looper.MainLooper!).Post(() =>
         {
-            Log.Error(Tag, $"Error no controlado ({source}): {ex}");
-            _log?.Write(ex, source, DateTime.Now);
-        }
-        catch
-        {
-            // Registrar no puede ser otra fuente de errores.
-        }
-
-        try
-        {
-            // Un error en bucle no debe llenar la pantalla de avisos.
-            if (_log is not null && !_log.ShouldNotify(DateTime.UtcNow))
-                return;
-
-            var context = Android.App.Application.Context;
-            new Android.OS.Handler(Android.OS.Looper.MainLooper!).Post(() =>
+            try
             {
-                try
-                {
-                    Toast.MakeText(context, Loc.Get("UnexpectedError"), ToastLength.Long)?.Show();
-                }
-                catch
-                {
-                    // Sin aviso, pero registrado.
-                }
-            });
-        }
-        catch
-        {
-        }
+                Toast.MakeText(context, Loc.Get("UnexpectedError"), ToastLength.Long)?.Show();
+            }
+            catch
+            {
+                // Sin aviso, pero registrado.
+            }
+        });
     }
 }
