@@ -1,7 +1,8 @@
 # TDT Online
 
-Los canales de la TDT por internet, en el móvil, la tablet y **Android TV**: lista de canales
-por categoría con buscador y favoritos, logotipos, guía de programación y reproducción en directo.
+Los canales de la TDT y las **emisoras de radio** por internet, en el móvil, la tablet y
+**Android TV**: lista de canales y de emisoras por categoría con buscador y favoritos, logotipos,
+guía de programación de varios días y reproducción en directo (la radio, también en segundo plano).
 
 ## Dónde conseguirla
 
@@ -27,11 +28,21 @@ por categoría con buscador y favoritos, logotipos, guía de programación y rep
 - **Lo que no está.** Antena 3, laSexta, Neox, Nova, Mega, Telecinco, Cuatro, FDF, Energy, Divinity,
   Be Mad y Boing no publican emisión abierta en ninguna lista pública: solo se ven en sus propias
   plataformas (Atresplayer, Mitele), con registro y DRM. Por eso no salen.
-- **Parrilla.** Una fila por canal con lo que emite ahora y lo que viene después (guía de
-  TDTChannels); OK sobre el canal o sobre un programa lo abre. Se abre con el botón de rejilla de la
+- **Parrilla.** Una fila por canal con toda la guía que hay (la de TDTChannels, unos cuatro días:
+  el día delante de los programas que no son de hoy); debajo, el programa con el foco y su
+  descripción. OK sobre el canal o sobre un programa lo abre. Se abre con el botón de rejilla de la
   cabecera o con el botón rojo del mando.
-- **Reproductor.** ExoPlayer (Media3) con HLS. Si la dirección principal de un canal falla, se
-  prueba la siguiente antes de dar el aviso.
+- **Radio.** El botón de radio de la cabecera abre las emisoras (`radio.json` de tdt-canales,
+  generado desde la lista de radio de TDTChannels y comprobado desde España; si no baja, la de
+  TDTChannels directamente). Misma pantalla que los canales (`RadioActivity` hereda de
+  `MainActivity`), favoritos y última emisora aparte, guía de radio (`RADIO.json` de TDTChannels).
+  El reproductor enseña el logotipo y sigue sonando con la app en segundo plano hasta que se vuelve
+  y se pulsa atrás (sin servicio en primer plano: el reproductor vive con su actividad).
+- **La Séptima y La 7 (Murcia).** No están: La Séptima solo emite por su web y por YouTube, y La 7
+  solo en su web con una dirección protegida por token. Ninguna publica emisión abierta.
+- **Reproductor.** ExoPlayer (Media3) con HLS, DASH y, en la radio, aac/mp3/Icecast; sigue las
+  redirecciones de https a http. Si la dirección principal de un canal falla, se prueba la
+  siguiente antes de dar el aviso.
 - **Una sola interfaz** para móvil y tele: categorías en pastillas y canales en rejilla; en la tele
   se navega con la cruceta del mando (foco con borde de marca), en el móvil se toca. El APK lleva el
   `LEANBACK_LAUNCHER` y el banner para el lanzador de Android TV, y declara que ni la pantalla
@@ -86,11 +97,13 @@ favoritos, textos, DMAX, preferencias, el cambio de dirección del reproductor e
 el registro de errores y el gestor global de excepciones en `ErrorReporter`, la copia de los
 logotipos en `LogoStore`) y el estado de cada pantalla: desde 2026-11-27 las actividades solo pintan
 y pasan los toques a un presentador sin Android (`HomePresenter`, `PlayerPresenter`,
-`GuidePresenter`, `SettingsPresenter`; «Acerca de» en `AboutLogic`). Todo se prueba sin red externa
+`GuidePresenter`, `SettingsPresenter`; «Acerca de» en `AboutLogic`; lo que se le pasa al
+reproductor en `PlayerRequest`). Todo se prueba sin red externa
 ni Android: lo que sale a la red (listas, guía, logotipos y el servicio de DMAX) va contra un
-servidor local en 127.0.0.1. Estado a 2026-11-27: **224 pruebas** (todas pasan), **100 %** del
-código instrumentado (1 323 líneas) y **67,8 %** sobre toda la app con la medida común
-(`Mobile/Shared/cobertura-app.py`, General §8.6: 1 323 de 1 952 líneas ejecutables; antes 46,0 %).
+servidor local en 127.0.0.1. Estado a 2026-12-01: **254 pruebas** (todas pasan), **100 %** del
+código instrumentado salvo el constructor de Android de `UserPreferences`, y **67,8 %** sobre toda
+la app con la medida común (`Mobile/Shared/cobertura-app.py`, General §8.6: 1 466 de 2 162 líneas
+ejecutables).
 Entre ellas, las de `InlineIcons`: ningún texto, diseño ni código de la app lleva emoji
 (General §6.2). Lo que queda sin probar es solo el enlace con Android (inflar vistas, adaptadores de
 RecyclerView, foco de la cruceta, ExoPlayer, `IconText`, decodificar los logotipos, las

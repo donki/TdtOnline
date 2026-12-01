@@ -62,5 +62,19 @@
         android:layout_marginTop="12dp"
         android:clipToPadding="false" />
 
+    <!-- El programa que tiene el foco: hora, titulo y descripcion. -->
+    <TextView
+        android:id="@+id/detail"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:padding="10dp"
+        android:background="@drawable/chip_background"
+        android:maxLines="4"
+        android:ellipsize="end"
+        android:textSize="14sp"
+        android:textColor="@color/text_primary"
+        android:visibility="gone" />
+
 </LinearLayout>
 </FrameLayout>

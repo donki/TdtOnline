@@ -1,5 +1,15 @@
 namespace TdtOnline.Models;
 
+/// <summary>
+/// Television o radio: la misma pantalla, el mismo reproductor y la misma parrilla sirven para las
+/// dos; cambian la lista, la guia, los favoritos y unos pocos textos.
+/// </summary>
+public enum MediaKind
+{
+    Tv,
+    Radio,
+}
+
 /// <summary>Un canal de la lista: nombre, logotipo y las direcciones por las que se puede ver.</summary>
 public sealed class Channel
 {

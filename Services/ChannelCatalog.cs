@@ -37,20 +37,53 @@ public sealed partial class ChannelCatalog
     public const string DefaultListUrl = "https://raw.githubusercontent.com/donki/tdt-canales/main/canales.json";
     public const string SourceName = "tdt-canales";
 
+    /// <summary>Las emisoras de radio: la lista de tdt-canales, comprobada desde España.</summary>
+    public const string RadioListUrl = "https://raw.githubusercontent.com/donki/tdt-canales/main/radio.json";
+
+    /// <summary>Si la de tdt-canales no baja ni hay copia, la de TDTChannels tal cual (Apache 2.0).</summary>
+    public const string RadioFallbackUrl = "https://www.tdtchannels.com/lists/radio.json";
+
     private static readonly TimeSpan VerifiedMaxAge = TimeSpan.FromDays(1);
+
+    /// <summary>Formatos de TDTChannels que abre el reproductor: video (HLS/DASH) y, en la radio, tambien audio.</summary>
+    private static readonly string[] VideoFormats = ["m3u8", "mpd"];
+    private static readonly string[] AudioFormats = ["m3u8", "mpd", "aac", "mp3", "stream"];
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly string _cacheDirectory;
     private readonly string _verifiedPath;
-    private readonly UserPreferences _prefs;
+    private readonly Func<IReadOnlyList<string>> _listUrls;
+    private readonly string? _fallbackUrl;
 
+    /// <summary>La television: las listas de Ajustes.</summary>
     public ChannelCatalog(string cacheDirectory, UserPreferences prefs)
+        : this(cacheDirectory, MediaKind.Tv, () => prefs.ListUrls, null)
+    {
+    }
+
+    internal ChannelCatalog(string cacheDirectory, MediaKind kind, Func<IReadOnlyList<string>> listUrls, string? fallbackUrl)
     {
         _cacheDirectory = cacheDirectory;
-        _prefs = prefs;
+        Kind = kind;
+        _listUrls = listUrls;
+        _fallbackUrl = fallbackUrl;
         _verifiedPath = Path.Combine(cacheDirectory, "resolvers-ok.json");
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Linux; Android) TdtOnline");
     }
+
+    /// <summary>
+    /// La radio: la lista de tdt-canales y, si no baja ni hay copia guardada, la de TDTChannels.
+    /// Las direcciones se pueden cambiar para las pruebas, que van contra un servidor local.
+    /// </summary>
+    public static ChannelCatalog ForRadio(string cacheDirectory, string listUrl = RadioListUrl, string? fallbackUrl = RadioFallbackUrl) =>
+        new(cacheDirectory, MediaKind.Radio, () => [listUrl], fallbackUrl);
+
+    /// <summary>La lista de la tele (las de Ajustes) o la de la radio.</summary>
+    public static ChannelCatalog For(MediaKind kind, string cacheDirectory, UserPreferences prefs) =>
+        kind == MediaKind.Radio ? ForRadio(cacheDirectory) : new ChannelCatalog(cacheDirectory, prefs);
+
+    /// <summary>Television o radio.</summary>
+    public MediaKind Kind { get; }
 
     /// <summary>Lista completa, cuando la comprobacion de resolvedores en segundo plano ha terminado (hilo cualquiera).</summary>
     public event Action<IReadOnlyList<Category>>? Updated;
@@ -64,27 +97,17 @@ public sealed partial class ChannelCatalog
         var categories = new List<(string Name, List<Draft> Channels)>();
         var failed = new List<string>();
 
-        foreach (var url in _prefs.ListUrls)
+        foreach (var url in _listUrls())
         {
-            var text = await LoadTextAsync(url, cancellationToken).ConfigureAwait(false);
-            if (text is null)
-            {
+            if (!await LoadOneAsync(url, categories, cancellationToken).ConfigureAwait(false))
                 failed.Add(url);
-                continue;
-            }
+        }
 
-            List<(string, List<Draft>)> parsed;
-            try
-            {
-                parsed = Parse(text);
-            }
-            catch (Exception)
-            {
-                failed.Add(url);
-                continue;
-            }
-
-            Merge(categories, parsed);
+        // La de repuesto solo si no ha llegado nada; si ella baja, no se avisa de la que fallo.
+        if (categories.Count == 0 && _fallbackUrl is not null &&
+            await LoadOneAsync(_fallbackUrl, categories, cancellationToken).ConfigureAwait(false))
+        {
+            failed.Clear();
         }
 
         FailedLists = failed;
@@ -97,6 +120,27 @@ public sealed partial class ChannelCatalog
         }
 
         return Finish(categories, verified);
+    }
+
+    /// <summary>Baja (o lee de la copia) una lista y la junta con lo que hay; false si no se pudo.</summary>
+    private async Task<bool> LoadOneAsync(string url, List<(string Name, List<Draft> Channels)> categories, CancellationToken cancellationToken)
+    {
+        var text = await LoadTextAsync(url, cancellationToken).ConfigureAwait(false);
+        if (text is null)
+            return false;
+
+        List<(string, List<Draft>)> parsed;
+        try
+        {
+            parsed = Parse(text, Kind);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        Merge(categories, parsed);
+        return true;
     }
 
     /// <summary>Borra las copias guardadas: la proxima carga vuelve a bajarlo todo.</summary>
@@ -162,7 +206,7 @@ public sealed partial class ChannelCatalog
         public string? Resolver;
     }
 
-    internal static List<(string Name, List<Draft> Channels)> Parse(string text)
+    internal static List<(string Name, List<Draft> Channels)> Parse(string text, MediaKind kind = MediaKind.Tv)
     {
         var head = text.TrimStart();
         if (head.StartsWith("#EXTM3U", StringComparison.OrdinalIgnoreCase) || head.StartsWith("#EXTINF", StringComparison.OrdinalIgnoreCase))
@@ -173,7 +217,7 @@ public sealed partial class ChannelCatalog
         if (root.TryGetProperty("categories", out var categories))
             return ParseOwn(categories);
         if (root.TryGetProperty("countries", out var countries))
-            return ParseTdtChannels(countries);
+            return ParseTdtChannels(countries, kind == MediaKind.Radio ? AudioFormats : VideoFormats);
 
         throw new InvalidDataException("Formato de lista desconocido");
     }
@@ -221,8 +265,11 @@ public sealed partial class ChannelCatalog
         return result;
     }
 
-    /// <summary>El JSON de TDTChannels (paises → ambitos → canales con opciones).</summary>
-    private static List<(string Name, List<Draft> Channels)> ParseTdtChannels(JsonElement countries)
+    /// <summary>
+    /// El JSON de TDTChannels (paises → ambitos → canales con opciones). Solo entran las direcciones
+    /// de los <paramref name="formats"/> que abre el reproductor (en la radio, tambien el audio).
+    /// </summary>
+    private static List<(string Name, List<Draft> Channels)> ParseTdtChannels(JsonElement countries, string[] formats)
     {
         var categories = new List<(string, List<Draft>)>();
         foreach (var country in countries.EnumerateArray())
@@ -249,8 +296,9 @@ public sealed partial class ChannelCatalog
                             var format = option.TryGetProperty("format", out var f) ? f.GetString() : null;
 
                             // Las direcciones con marcadores entre corchetes son plantillas para
-                            // servidores de anuncios, no emisiones; y solo HLS/DASH se reproducen.
-                            if (string.IsNullOrWhiteSpace(url) || url.Contains('[') || format is not ("m3u8" or "mpd"))
+                            // servidores de anuncios, no emisiones; y los enlaces a webs y a YouTube
+                            // no los abre el reproductor.
+                            if (string.IsNullOrWhiteSpace(url) || url.Contains('[') || format is null || !formats.Contains(format))
                                 continue;
 
                             urls.Add(url);

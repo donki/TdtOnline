@@ -23,6 +23,9 @@ namespace TdtOnline;
 ///
 /// El <c>LEANBACK_LAUNCHER</c> es lo que hace que la aplicacion salga en el lanzador de Android
 /// TV; el <c>LAUNCHER</c> normal, en el del movil.
+///
+/// La radio es esta misma pantalla (<see cref="RadioActivity"/>) con otra lista, otra guia y sus
+/// propios favoritos: la cruceta, el buscador y las pastillas funcionan igual.
 /// </remarks>
 [Activity(
     Label = "TDT Online",
@@ -31,8 +34,11 @@ namespace TdtOnline;
     LaunchMode = LaunchMode.SingleTop,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.KeyboardHidden)]
 [IntentFilter([Intent.ActionMain], Categories = [Intent.CategoryLauncher, Intent.CategoryLeanbackLauncher])]
-public sealed class MainActivity : AppCompatActivity, IHomeView
+public class MainActivity : AppCompatActivity, IHomeView
 {
+    /// <summary>Television o radio (<see cref="RadioActivity"/>).</summary>
+    protected virtual MediaKind Kind => MediaKind.Tv;
+
     private HomePresenter _presenter = null!;
 
     private RecyclerView _categoriesView = null!;
@@ -52,8 +58,9 @@ public sealed class MainActivity : AppCompatActivity, IHomeView
         SetContentView(Resource.Layout.activity_main);
 
         var cache = CacheDir!.AbsolutePath;
-        var prefs = new UserPreferences(this);
-        _presenter = new HomePresenter(this, new ChannelCatalog(cache, prefs), prefs, EpgService.Shared(cache));
+        var radio = Kind == MediaKind.Radio;
+        var prefs = new UserPreferences(this, Kind);
+        _presenter = new HomePresenter(this, ChannelCatalog.For(Kind, cache, prefs), prefs, EpgService.Shared(cache, Kind));
 
         _title = FindViewById<TextView>(Resource.Id.title)!;
         _status = FindViewById<TextView>(Resource.Id.status)!;
@@ -74,7 +81,13 @@ public sealed class MainActivity : AppCompatActivity, IHomeView
 
         FindViewById<ImageButton>(Resource.Id.btn_about)!.Click += (_, _) => OpenAbout();
         FindViewById<ImageButton>(Resource.Id.btn_guide)!.Click += (_, _) => OpenGuide();
-        FindViewById<ImageButton>(Resource.Id.btn_settings)!.Click += (_, _) => StartActivity(new Intent(this, typeof(SettingsActivity)));
+        var settings = FindViewById<ImageButton>(Resource.Id.btn_settings)!;
+        settings.Click += (_, _) => StartActivity(new Intent(this, typeof(SettingsActivity)));
+        // Las listas de Ajustes son de la tele: en la radio no se enseña.
+        settings.Visibility = radio ? ViewStates.Gone : ViewStates.Visible;
+        var switchMedia = FindViewById<ImageButton>(Resource.Id.btn_radio)!;
+        switchMedia.SetImageResource(radio ? Resource.Drawable.ic_tv : Resource.Drawable.ic_radio);
+        switchMedia.Click += (_, _) => _presenter.SwitchMedia();
         _lastChannelView.Click += (_, _) => _presenter.PlayLastChannel();
 
         _categoriesView = FindViewById<RecyclerView>(Resource.Id.categories)!;
@@ -195,11 +208,15 @@ public sealed class MainActivity : AppCompatActivity, IHomeView
 
     public void HideApp() => MoveTaskToBack(true);
 
-    public void OpenPlayer(Channel channel) => StartActivity(PlayerActivity.IntentFor(this, channel));
+    public void OpenPlayer(Channel channel) => StartActivity(PlayerActivity.IntentFor(this, channel, Kind));
 
     public void OpenAbout() => StartActivity(new Intent(this, typeof(AboutActivity)));
 
-    public void OpenGuide() => StartActivity(new Intent(this, typeof(GuideActivity)));
+    public void OpenGuide() => StartActivity(GuideActivity.IntentFor(this, Kind));
+
+    public void OpenRadio() => StartActivity(new Intent(this, typeof(RadioActivity)));
+
+    public void Close() => Finish();
 
     // =====================================================================
     //  Foco de la cruceta

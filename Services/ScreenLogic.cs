@@ -14,6 +14,9 @@ public enum HomeBack
 
     /// <summary>Nada abierto: ocultar la aplicacion sin cerrarla.</summary>
     HideApp,
+
+    /// <summary>Nada abierto en la radio: cerrarla y volver a la tele.</summary>
+    CloseScreen,
 }
 
 /// <summary>Que hacer con una tecla de la cruceta en una tarjeta de canal.</summary>
@@ -85,31 +88,35 @@ public static class HomeLogic
         };
     }
 
-    /// <summary>Atras: primero el buscador (lo escrito, luego el foco); sin nada abierto, se oculta la app.</summary>
-    public static HomeBack Back(string searchText, bool searchHasFocus) =>
+    /// <summary>
+    /// Atras: primero el buscador (lo escrito, luego el foco); sin nada abierto, se oculta la app o,
+    /// en la radio, se vuelve a la tele.
+    /// </summary>
+    public static HomeBack Back(string searchText, bool searchHasFocus, MediaKind kind = MediaKind.Tv) =>
         searchText.Trim().Length > 0 ? HomeBack.ClearSearch
         : searchHasFocus ? HomeBack.LeaveSearch
+        : kind == MediaKind.Radio ? HomeBack.CloseScreen
         : HomeBack.HideApp;
 
     /// <summary>Texto del ultimo canal visto, o null si no hay (la fila queda invisible).</summary>
-    public static string? LastChannelText(string? last) =>
-        string.IsNullOrWhiteSpace(last) ? null : Loc.Format("LastChannel", last);
+    public static string? LastChannelText(string? last, MediaKind kind = MediaKind.Tv) =>
+        string.IsNullOrWhiteSpace(last) ? null : Loc.Format(Loc.For("LastChannel", kind), last);
 
-    public static string ChannelsCountText(IEnumerable<Category> raw) =>
-        Loc.Format("ChannelsCount", raw.Sum(c => c.Channels.Count));
+    public static string ChannelsCountText(IEnumerable<Category> raw, MediaKind kind = MediaKind.Tv) =>
+        Loc.Format(Loc.For("ChannelsCount", kind), raw.Sum(c => c.Channels.Count));
 
     /// <summary>Lo que se ve al abrir una categoria: sus canales y, si es Favoritos vacio, como se llena.</summary>
-    public static (IReadOnlyList<Channel> Channels, string? EmptyHint) ShowCategory(IReadOnlyList<Category> display, int index)
+    public static (IReadOnlyList<Channel> Channels, string? EmptyHint) ShowCategory(IReadOnlyList<Category> display, int index, MediaKind kind = MediaKind.Tv)
     {
         var channels = display[index].Channels;
-        return (channels, index == 0 && channels.Count == 0 ? Loc.Get("FavoriteTip") : null);
+        return (channels, index == 0 && channels.Count == 0 ? Loc.Get(Loc.For("FavoriteTip", kind)) : null);
     }
 
     /// <summary>Busqueda por nombre entre todos los canales; sin resultados, lo dice.</summary>
-    public static (IReadOnlyList<Channel> Channels, string? EmptyHint) Search(IEnumerable<Category> raw, string text)
+    public static (IReadOnlyList<Channel> Channels, string? EmptyHint) Search(IEnumerable<Category> raw, string text, MediaKind kind = MediaKind.Tv)
     {
         var matches = ChannelLists.Search(raw, text);
-        return (matches, matches.Count == 0 ? Loc.Format("NoResults", text) : null);
+        return (matches, matches.Count == 0 ? Loc.Format(Loc.For("NoResults", kind), text) : null);
     }
 
     /// <summary>Aviso de las listas que no se pudieron bajar, o null si bajaron todas.</summary>
@@ -139,7 +146,12 @@ public static class HomeLogic
 /// <summary>Logica de la parrilla: que canales salen, en que orden y como se pinta cada programa.</summary>
 public static class GuideLogic
 {
-    public const int ProgramsPerChannel = 12;
+    /// <summary>
+    /// Toda la guia que hay de cada canal, no solo «ahora» y «luego»: la de TDTChannels trae unos
+    /// cuatro dias (unos 60 programas por canal). El tope solo evita una fila sin fin si una guia
+    /// viniera rota; las tarjetas se reciclan, asi que no pesa.
+    /// </summary>
+    public const int ProgramsPerChannel = 200;
 
     /// <summary>Los canales con guia, cada uno una vez, con los favoritos delante.</summary>
     public static List<Channel> Rows(IEnumerable<Category> categories, ISet<string> favorites, Func<string?, bool> hasGuide)
@@ -149,17 +161,53 @@ public static class GuideLogic
         return all.Where(c => favorites.Contains(c.Name)).Concat(all.Where(c => !favorites.Contains(c.Name))).ToList();
     }
 
-    /// <summary>Texto con la parrilla vacia: aun cargando o sin datos.</summary>
-    public static string EmptyText(bool guideLoaded) => Loc.Get(guideLoaded ? "GuideEmpty" : "GuideLoading");
+    /// <summary>
+    /// Una medida fija de la parrilla agrandada con la letra del sistema (solo por encima del 100 %);
+    /// las medidas que no son fijas (match_parent, wrap_content: negativas) no se tocan.
+    /// </summary>
+    public static int FontScaled(int size, float fontScale) => fontScale <= 1f || size <= 0 ? size : (int)(size * fontScale);
 
-    /// <summary>Una tarjeta de programa: su hora (con «Ahora» si se esta emitiendo) y lo que lleva (0..1000).</summary>
+    /// <summary>Texto con la parrilla vacia: aun cargando o sin datos.</summary>
+    public static string EmptyText(bool guideLoaded, MediaKind kind = MediaKind.Tv) =>
+        Loc.Get(guideLoaded ? Loc.For("GuideEmpty", kind) : "GuideLoading");
+
+    /// <summary>El titulo de la parrilla: «Parrilla» o «Guia de radio».</summary>
+    public static string Title(MediaKind kind) => Loc.Get(Loc.For("Guide", kind));
+
+    /// <summary>
+    /// Una tarjeta de programa: su hora (con «Ahora» si se esta emitiendo, y el dia delante si no es
+    /// hoy: la guia llega a varios dias) y lo que lleva (0..1000).
+    /// </summary>
     public static (string Time, bool Current, int Progress) ProgramCell(EpgProgram p, long nowEpochSeconds)
     {
         var current = p.StartEpochSeconds <= nowEpochSeconds && nowEpochSeconds < p.EndEpochSeconds;
         if (!current)
-            return (p.TimeRange, false, 0);
+            return (DayPrefix(p, nowEpochSeconds) + p.TimeRange, false, 0);
         var length = Math.Max(1, p.EndEpochSeconds - p.StartEpochSeconds);
         return ($"{Loc.Get("NowLabel")} · {p.TimeRange}", true, (int)(1000 * (nowEpochSeconds - p.StartEpochSeconds) / length));
+    }
+
+    /// <summary>«mié. 3 » si el programa empieza otro dia que hoy (hora local); vacio si es hoy.</summary>
+    public static string DayPrefix(EpgProgram p, long nowEpochSeconds)
+    {
+        var today = DateTimeOffset.FromUnixTimeSeconds(nowEpochSeconds).ToLocalTime().Date;
+        var day = p.StartTime.Date;
+        if (day == today)
+            return string.Empty;
+
+        var culture = System.Globalization.CultureInfo.GetCultureInfo(Loc.Language == "es" ? "es-ES" : "en-GB");
+        return day.ToString("ddd d", culture) + " · ";
+    }
+
+    /// <summary>
+    /// Lo que se lee debajo de la parrilla del programa que tiene el foco: canal, hora y titulo y,
+    /// en otra linea, la descripcion si la hay.
+    /// </summary>
+    public static string DetailText(string channelName, EpgProgram p, long nowEpochSeconds)
+    {
+        var (time, _, _) = ProgramCell(p, nowEpochSeconds);
+        var head = Loc.Format("GuideDetail", channelName, $"{time} · {p.Title}");
+        return string.IsNullOrWhiteSpace(p.Description) ? head : $"{head}\n{p.Description.Trim()}";
     }
 }
 

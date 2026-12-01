@@ -15,7 +15,6 @@ namespace TdtOnline.Services;
 public sealed class LogoLoader(string cacheDirectory)
 {
     private readonly LogoStore _store = new(cacheDirectory);
-    private readonly Dictionary<string, Bitmap> _memory = new();
 
     public void Load(ImageView target, string? url)
     {
@@ -24,39 +23,27 @@ public sealed class LogoLoader(string cacheDirectory)
         if (string.IsNullOrEmpty(url))
             return;
 
-        lock (_memory)
-        {
-            if (_memory.TryGetValue(url, out var cached))
-            {
-                target.SetImageBitmap(cached);
-                return;
-            }
-        }
-
-        _ = LoadAsync(target, url);
+        if (_store.TryGetDecoded<Bitmap>(url, out var cached))
+            target.SetImageBitmap(cached);
+        else
+            _ = LoadAsync(target, url);
     }
 
     private async Task LoadAsync(ImageView target, string url)
     {
-        try
-        {
-            var bytes = await _store.GetBytesAsync(url).ConfigureAwait(false);
-            var bitmap = await BitmapFactory.DecodeByteArrayAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
-            if (bitmap is null)
-                return;
+        var bitmap = await GetAsync(url).ConfigureAwait(false);
+        if (bitmap is null)
+            return;
 
-            lock (_memory)
-                _memory[url] = bitmap;
-
-            target.Post(() =>
-            {
-                if (Equals(target.Tag?.ToString(), url))
-                    target.SetImageBitmap(bitmap);
-            });
-        }
-        catch (Exception)
+        target.Post(() =>
         {
-            // Sin logotipo se ve el nombre; un logotipo que no baja no es un error que enseñar.
-        }
+            if (Equals(target.Tag?.ToString(), url))
+                target.SetImageBitmap(bitmap);
+        });
     }
+
+    /// <summary>El logotipo ya decodificado (de memoria, de disco o bajado); null si no hay.</summary>
+    /// <remarks>Lo usa la radio para ponerlo en el reproductor en lugar del video.</remarks>
+    public Task<Bitmap?> GetAsync(string? url) =>
+        _store.GetDecodedAsync(url, bytes => BitmapFactory.DecodeByteArrayAsync(bytes, 0, bytes.Length));
 }

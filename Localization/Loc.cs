@@ -45,7 +45,7 @@ public static class Loc
         ["LastChannel"] = "Last watched: {0}",
         ["About"] = "About",
         ["AboutTitle"] = "About",
-        ["AboutDescription"] = "The DTT channels over the internet, on the phone, the tablet and Android TV.",
+        ["AboutDescription"] = "The DTT channels and the radio stations over the internet, on the phone, the tablet and Android TV.",
         ["Publisher"] = "Socratic",
         ["ContactTitle"] = "Contact",
         ["ContactHint"] = "Questions, bugs and ideas are welcome.",
@@ -54,7 +54,7 @@ public static class Loc
         ["SpanishButton"] = "{icon:flag_es} Español",
         ["EnglishButton"] = "{icon:flag_us} English",
         ["PrivacyTitle"] = "Privacy",
-        ["PrivacyText"] = "TDT Online downloads the channel list from {0} (github.com/donki/tdt-canales, built from TDTChannels and Free-TV, community lists with the streams each broadcaster publishes openly) plus any list you add in Settings, and just opens them: it hosts and relays nothing. For DMAX, which publishes no fixed address, it asks the broadcaster's own service for the live stream each time, exactly as its website does, with no account. Only open, unencrypted streams are listed. Favorites and the last channel stay on the device. There are no accounts, no ads and no analytics.",
+        ["PrivacyText"] = "TDT Online downloads the channel list from {0} (github.com/donki/tdt-canales, built from TDTChannels and Free-TV, community lists with the streams each broadcaster publishes openly) plus any list you add in Settings, and just opens them: it hosts and relays nothing. For DMAX, which publishes no fixed address, it asks the broadcaster's own service for the live stream each time, exactly as its website does, with no account. The radio stations come from github.com/donki/tdt-canales too (or, if it cannot be reached, straight from TDTChannels) and the TV and radio guides from TDTChannels. Only open, unencrypted streams are listed. Favorites and the last channel stay on the device. There are no accounts, no ads and no analytics.",
         ["LicenseTitle"] = "License",
         ["LicenseText"] = "Free software released under the MIT license. The source code can be used, studied and modified by anyone. Third-party components and their licenses are listed in THIRD-PARTY-NOTICES.md.",
         ["LicenseLine"] = "MIT License · Copyright © 2026 Socratic",
@@ -65,6 +65,20 @@ public static class Loc
         ["UnexpectedError"] = "Something went wrong. It has been logged.",
         ["Close"] = "Close",
         ["NowPlaying"] = "Now: {0}",
+        ["Radio"] = "Radio",
+        ["Tv"] = "TV",
+        ["LoadingRadio"] = "Loading stations…",
+        ["LoadFailedRadio"] = "Could not load the station list. Check the connection and press refresh.",
+        ["ChannelsCountRadio"] = "{0} stations",
+        ["PlayFailedRadio"] = "This station cannot be played right now.",
+        ["SearchHintRadio"] = "Search station…",
+        ["NoResultsRadio"] = "No station matches «{0}».",
+        ["GuideRadio"] = "Radio guide",
+        ["GuideEmptyRadio"] = "No radio guide available right now.",
+        ["FavoriteTipRadio"] = "No favorite stations yet. Tap the star on a station, or hold OK on the remote, to add it here.",
+        ["LastChannelRadio"] = "Last heard: {0}",
+        ["RadioBackground"] = "The station keeps playing if you leave the app; come back and press back to stop it.",
+        ["GuideDetail"] = "{0} · {1}",
     };
 
     private static readonly Dictionary<string, string> Spanish = new()
@@ -103,7 +117,7 @@ public static class Loc
         ["LastChannel"] = "Último canal: {0}",
         ["About"] = "Acerca de",
         ["AboutTitle"] = "Acerca de",
-        ["AboutDescription"] = "Los canales de la TDT por internet, en el móvil, la tablet y Android TV.",
+        ["AboutDescription"] = "Los canales de la TDT y las emisoras de radio por internet, en el móvil, la tablet y Android TV.",
         ["Publisher"] = "Socratic",
         ["ContactTitle"] = "Contacto",
         ["ContactHint"] = "Dudas, fallos e ideas son bienvenidos.",
@@ -112,7 +126,7 @@ public static class Loc
         ["SpanishButton"] = "{icon:flag_es} Español",
         ["EnglishButton"] = "{icon:flag_us} English",
         ["PrivacyTitle"] = "Privacidad",
-        ["PrivacyText"] = "TDT Online descarga la lista de canales de {0} (github.com/donki/tdt-canales, generada a partir de TDTChannels y Free-TV, listas de la comunidad con las emisiones que cada cadena publica en abierto) y las listas que añadas en Ajustes, y se limita a abrirlas: no aloja ni reemite nada. Para DMAX, que no publica dirección fija, pide la emisión al servicio de la propia cadena cada vez, igual que hace su web, sin cuenta alguna. Solo se listan emisiones abiertas y sin cifrar. Los favoritos y el último canal se quedan en el dispositivo. No hay cuentas, ni anuncios, ni analítica.",
+        ["PrivacyText"] = "TDT Online descarga la lista de canales de {0} (github.com/donki/tdt-canales, generada a partir de TDTChannels y Free-TV, listas de la comunidad con las emisiones que cada cadena publica en abierto) y las listas que añadas en Ajustes, y se limita a abrirlas: no aloja ni reemite nada. Para DMAX, que no publica dirección fija, pide la emisión al servicio de la propia cadena cada vez, igual que hace su web, sin cuenta alguna. Las emisoras de radio salen también de github.com/donki/tdt-canales (o, si no se llega, directamente de TDTChannels) y la guía de la tele y de la radio, de TDTChannels. Solo se listan emisiones abiertas y sin cifrar. Los favoritos y el último canal se quedan en el dispositivo. No hay cuentas, ni anuncios, ni analítica.",
         ["LicenseTitle"] = "Licencia",
         ["LicenseText"] = "Software libre publicado bajo la licencia MIT. Cualquiera puede usar, estudiar y modificar el código fuente. Los componentes de terceros y sus licencias están en THIRD-PARTY-NOTICES.md.",
         ["LicenseLine"] = "MIT License · Copyright © 2026 Socratic",
@@ -123,6 +137,20 @@ public static class Loc
         ["UnexpectedError"] = "Algo ha fallado. Queda registrado.",
         ["Close"] = "Cerrar",
         ["NowPlaying"] = "Ahora: {0}",
+        ["Radio"] = "Radio",
+        ["Tv"] = "Tele",
+        ["LoadingRadio"] = "Cargando emisoras…",
+        ["LoadFailedRadio"] = "No se ha podido cargar la lista de emisoras. Comprueba la conexión y pulsa actualizar.",
+        ["ChannelsCountRadio"] = "{0} emisoras",
+        ["PlayFailedRadio"] = "Esta emisora no se puede escuchar ahora mismo.",
+        ["SearchHintRadio"] = "Buscar emisora…",
+        ["NoResultsRadio"] = "Ninguna emisora coincide con «{0}».",
+        ["GuideRadio"] = "Guía de radio",
+        ["GuideEmptyRadio"] = "Ahora mismo no hay guía de radio.",
+        ["FavoriteTipRadio"] = "Aún no hay emisoras favoritas. Toca la estrella de una emisora, o mantén pulsado OK en el mando, para traerla aquí.",
+        ["LastChannelRadio"] = "Última emisora: {0}",
+        ["RadioBackground"] = "La emisora sigue sonando si sales de la aplicación; vuelve y pulsa atrás para pararla.",
+        ["GuideDetail"] = "{0} · {1}",
     };
 
     /// <summary>Idioma elegido en «Acerca de» («es» / «en»); vacio = el del sistema.</summary>
@@ -139,4 +167,11 @@ public static class Loc
 
     public static string Format(string key, params object[] args) =>
         string.Format(CultureInfo.CurrentCulture, Get(key), args);
+
+    /// <summary>
+    /// El texto de la radio si lo hay («ChannelsCount» → «ChannelsCountRadio»: «emisoras» en vez de
+    /// «canales»); si no, el comun.
+    /// </summary>
+    public static string For(string key, Models.MediaKind kind) =>
+        kind == Models.MediaKind.Radio && English.ContainsKey(key + "Radio") ? key + "Radio" : key;
 }

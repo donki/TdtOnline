@@ -100,6 +100,12 @@ public interface IHomeView
     void OpenAbout();
 
     void OpenGuide();
+
+    /// <summary>Abre la pantalla de la radio (desde la tele).</summary>
+    void OpenRadio();
+
+    /// <summary>Cierra esta pantalla (la radio) y se vuelve a la tele.</summary>
+    void Close();
 }
 
 /// <summary>
@@ -112,6 +118,7 @@ public sealed class HomePresenter
     private readonly ChannelCatalog _catalog;
     private readonly UserPreferences _prefs;
     private readonly EpgService _epg;
+    private readonly MediaKind _kind;
 
     private IReadOnlyList<Category> _raw = [];
     private List<Category> _display = [];
@@ -121,12 +128,14 @@ public sealed class HomePresenter
     /// <summary>El canal que se abrio en el reproductor, para devolverle el foco al volver.</summary>
     private Channel? _lastPlayed;
 
+    /// <param name="prefs">Las de la tele o las de la radio (<see cref="UserPreferences.For"/>): cada una con sus favoritos.</param>
     public HomePresenter(IHomeView view, ChannelCatalog catalog, UserPreferences prefs, EpgService epg)
     {
         _view = view;
         _catalog = catalog;
         _prefs = prefs;
         _epg = epg;
+        _kind = catalog.Kind;
         Loc.Override = prefs.Language;
         _loadedListsVersion = prefs.ListsVersion;
     }
@@ -143,7 +152,7 @@ public sealed class HomePresenter
     /// <summary>Al crear la pantalla: textos, avisos de la guia y de la lista, y la primera carga.</summary>
     public Task StartAsync()
     {
-        _view.SetTexts(Loc.Get("AppTitle"), Loc.Get("SearchHint"));
+        SetTexts();
         _epg.EpgLoaded += () => _view.RunOnUi(_view.RefreshCards);
         // Ha terminado la comprobacion de Free-TV: entran los canales que faltaban.
         _catalog.Updated += categories => _view.RunOnUi(() => OnCatalogUpdated(categories));
@@ -154,7 +163,22 @@ public sealed class HomePresenter
     {
         _raw = categories;
         Rebuild(maintainCategory: true);
-        _view.SetStatus(HomeLogic.ChannelsCountText(_raw));
+        _view.SetStatus(HomeLogic.ChannelsCountText(_raw, _kind));
+    }
+
+    /// <summary>El titulo y el buscador: «TDT Online» y «Buscar canal…» o «Radio» y «Buscar emisora…».</summary>
+    private void SetTexts() =>
+        _view.SetTexts(Loc.Get(_kind == MediaKind.Radio ? "Radio" : "AppTitle"), Loc.Get(Loc.For("SearchHint", _kind)));
+
+    /// <summary>
+    /// El boton de la radio de la cabecera: en la tele abre la radio; en la radio, vuelve a la tele.
+    /// </summary>
+    public void SwitchMedia()
+    {
+        if (_kind == MediaKind.Radio)
+            _view.Close();
+        else
+            _view.OpenRadio();
     }
 
     /// <summary>
@@ -167,7 +191,8 @@ public sealed class HomePresenter
         ApplyLanguage();
         UpdateLastChannel();
 
-        if (_prefs.ListsVersion != _loadedListsVersion)
+        // Las listas de Ajustes son las de la tele; la radio tiene la suya.
+        if (_kind == MediaKind.Tv && _prefs.ListsVersion != _loadedListsVersion)
         {
             _loadedListsVersion = _prefs.ListsVersion;
             return LoadAsync(forceRefresh: true);
@@ -197,12 +222,12 @@ public sealed class HomePresenter
     private void ApplyLanguage()
     {
         Loc.Override = _prefs.Language;
-        _view.SetTexts(Loc.Get("AppTitle"), Loc.Get("SearchHint"));
+        SetTexts();
         if (_raw.Count > 0)
-            _view.SetStatus(HomeLogic.ChannelsCountText(_raw));
+            _view.SetStatus(HomeLogic.ChannelsCountText(_raw, _kind));
     }
 
-    private void UpdateLastChannel() => _view.ShowLastChannel(HomeLogic.LastChannelText(_prefs.LastChannel));
+    private void UpdateLastChannel() => _view.ShowLastChannel(HomeLogic.LastChannelText(_prefs.LastChannel, _kind));
 
     /// <summary>Toque en la fila del ultimo canal: se vuelve a abrir.</summary>
     public void PlayLastChannel()
@@ -217,21 +242,21 @@ public sealed class HomePresenter
 
     public async Task LoadAsync(bool forceRefresh)
     {
-        _view.SetStatus(Loc.Get("Loading"));
+        _view.SetStatus(Loc.Get(Loc.For("Loading", _kind)));
         try
         {
             _raw = await _catalog.LoadAsync(forceRefresh);
             Rebuild(maintainCategory: false);
-            _view.SetStatus(HomeLogic.ChannelsCountText(_raw));
+            _view.SetStatus(HomeLogic.ChannelsCountText(_raw, _kind));
 
             if (HomeLogic.FailedListsText(_catalog.FailedLists) is { } failed)
                 _view.ShowMessage(failed, longDuration: true);
             if (_raw.Count == 0)
-                _view.SetStatus(Loc.Get("LoadFailed"));
+                _view.SetStatus(Loc.Get(Loc.For("LoadFailed", _kind)));
         }
         catch (Exception)
         {
-            _view.SetStatus(Loc.Get("LoadFailed"));
+            _view.SetStatus(Loc.Get(Loc.For("LoadFailed", _kind)));
         }
     }
 
@@ -270,7 +295,7 @@ public sealed class HomePresenter
         }
 
         // Favoritos vacio: se explica como se llena, en vez de dejar la rejilla en blanco.
-        var (channels, hint) = HomeLogic.ShowCategory(_display, index);
+        var (channels, hint) = HomeLogic.ShowCategory(_display, index, _kind);
         ShowChannels(channels, hint);
     }
 
@@ -284,7 +309,7 @@ public sealed class HomePresenter
             return;
         }
 
-        var (matches, hint) = HomeLogic.Search(_raw, text);
+        var (matches, hint) = HomeLogic.Search(_raw, text, _kind);
         ShowChannels(matches, hint);
     }
 
@@ -297,14 +322,20 @@ public sealed class HomePresenter
 
     /// <summary>
     /// Atras (constitucion mobile 7): primero cierra el buscador (borra lo escrito o le quita el foco)
-    /// y, si no hay nada abierto, oculta la aplicacion sin cerrarla.
+    /// y, si no hay nada abierto, oculta la aplicacion sin cerrarla (en la radio, vuelve a la tele).
     /// </summary>
     public void Back()
     {
-        var back = HomeLogic.Back(SearchText, _view.SearchHasFocus);
+        var back = HomeLogic.Back(SearchText, _view.SearchHasFocus, _kind);
         if (back == HomeBack.HideApp)
         {
             _view.HideApp();
+            return;
+        }
+
+        if (back == HomeBack.CloseScreen)
+        {
+            _view.Close();
             return;
         }
 

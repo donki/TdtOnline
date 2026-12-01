@@ -1,8 +1,50 @@
 # Changelog — TDT Online
 
-### Próxima versión (aún sin número ni paquete, 2026-11-27) — Las pantallas, en presentadores sin Android
+## 2026.12.01.0 — Radio y guía completa
 
-Sin paquete: refactorización para las pruebas (General §8.6); **no cambia nada de lo que se ve**.
+- **Radio.** Botón nuevo en la cabecera (icono de radio) que abre las **emisoras de radio**
+  españolas: 930 emisoras en 24 categorías (populares, musicales, deportivas, infantiles, una por
+  comunidad e internacionales), con la misma pantalla que los canales: pastillas, rejilla, buscador
+  («Buscar emisora…»), favoritos propios (los de la tele no se mezclan), última emisora, la cruceta
+  del mando y las teclas de siempre (rojo = guía de radio, Info = «Acerca de», Menú = recargar).
+  Atrás sin buscador abierto, o el botón de la tele, vuelve a los canales. En Android TV se recorre
+  entera con el mando.
+- **De dónde salen.** De `radio.json` de [donki/tdt-canales](https://github.com/donki/tdt-canales),
+  que `build.py --probe` genera desde TDTChannels (Apache 2.0) comprobando cada dirección desde
+  España; si no se puede bajar ni hay copia guardada, la app usa directamente la lista de radio de
+  TDTChannels. Se aceptan aac, mp3, HLS y las emisiones Icecast/Shoutcast; webs y YouTube no.
+- **Reproductor de radio.** El mismo reproductor, con el logotipo de la emisora en lugar del vídeo
+  y los controles siempre a la vista. **Sigue sonando en segundo plano** (botón de inicio, otra
+  aplicación o pantalla apagada) hasta que se vuelve y se pulsa atrás; se dice una vez con un aviso.
+  Se calla si otra aplicación pide el audio. Sin servicio en primer plano ni notificación (nada que
+  declarar en Play); permiso nuevo `WAKE_LOCK` (normal, no se pide) para que la wifi no se duerma
+  con la pantalla apagada.
+- **Redirecciones.** El reproductor sigue las redirecciones de https a http (muchas emisoras y algún
+  canal las usan); antes ExoPlayer las cortaba y la emisión fallaba.
+- **Guía completa.** La parrilla ya no corta en 12 programas: enseña **toda la guía que hay** de
+  cada canal (la de TDTChannels llega a unos cuatro días, ~60 programas por canal), con el día
+  delante de los programas que no son de hoy («mié 2 · 21:00 - 22:30»). Debajo, el programa que
+  tiene el foco con su hora, título y **descripción**. Lo mismo para la **guía de radio** (la
+  `RADIO.json` de TDTChannels, 87 emisoras con programación).
+- **Lista de canales al día** (tdt-canales regenerada el 2026-12-01): 435 canales (antes 429). La
+  Séptima y La 7 de la Región de Murcia **no** entran: la primera solo emite por su web y YouTube y
+  la segunda solo en su web con una dirección protegida por token; ninguna publica emisión abierta.
+- **Pruebas:** 254 (antes 224): la lista de radio y la de repuesto, los formatos de audio, los
+  favoritos y la última emisora aparte, los textos de «emisoras», atrás en la radio, el reproductor
+  que sigue sonando, la guía de varios días y su detalle, lo que se le pasa al reproductor
+  (`PlayerRequest`) y los logotipos decodificados en memoria (`LogoStore`). Cobertura de toda la app
+  con la medida común: **67,8 %** (1 466 de 2 162 líneas; antes 1 323 de 1 952).
+
+#### English
+- New **radio** section: 930 Spanish stations with the same screen as TV (categories, search,
+  separate favorites, remote navigation), a radio guide, and playback that keeps going in the
+  background until you come back and press back. The **programme guide** now shows everything
+  available (about four days) with the day and the focused programme's description. Channel list
+  refreshed (435 channels). 254 tests; whole-app coverage 67.8 %.
+
+### También en esta versión: las pantallas, en presentadores sin Android (2026-11-27)
+
+Refactorización para las pruebas (General §8.6); **no cambia nada de lo que se ve**.
 
 - Cada actividad solo pinta y pasa los toques; su estado vive en un presentador sin Android:
   `HomePresenter` (categorías, rejilla, buscador, último canal, atrás, teclas del mando y tarjetas),

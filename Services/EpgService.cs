@@ -10,6 +10,9 @@ namespace TdtOnline.Services;
 public sealed class EpgService
 {
     public const string EpgUrl = "https://www.tdtchannels.com/epg/TV.json";
+
+    /// <summary>La guia de las emisoras de radio, del mismo sitio y con el mismo formato.</summary>
+    public const string RadioEpgUrl = "https://www.tdtchannels.com/epg/RADIO.json";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromHours(6);
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(25) };
@@ -21,15 +24,17 @@ public sealed class EpgService
     public event Action? EpgLoaded;
 
     private static EpgService? _shared;
+    private static EpgService? _sharedRadio;
     private static readonly object _sharedLock = new();
 
     /// <summary>Cuando se cargo la guia que hay en memoria; MinValue si no hay ninguna.</summary>
     private DateTime _loadedAtUtc = DateTime.MinValue;
 
     /// <param name="url">De donde se baja; las pruebas ponen su servidor local.</param>
-    internal EpgService(string cacheDirectory, string url = EpgUrl)
+    /// <param name="fileName">La copia guardada: una para la tele y otra para la radio.</param>
+    internal EpgService(string cacheDirectory, string url = EpgUrl, string fileName = "epg.json")
     {
-        _cachePath = Path.Combine(cacheDirectory, "epg.json");
+        _cachePath = Path.Combine(cacheDirectory, fileName);
         _url = url;
     }
 
@@ -42,10 +47,14 @@ public sealed class EpgService
     /// minuto largo mientras la principal ya la tenia en memoria (2026-09-13). Compartiendola,
     /// la parrilla se abre con la guia puesta.
     /// </remarks>
-    public static EpgService Shared(string cacheDirectory)
+    public static EpgService Shared(string cacheDirectory, MediaKind kind = MediaKind.Tv)
     {
         lock (_sharedLock)
-            return _shared ??= new EpgService(cacheDirectory);
+        {
+            return kind == MediaKind.Radio
+                ? _sharedRadio ??= new EpgService(cacheDirectory, RadioEpgUrl, "epg-radio.json")
+                : _shared ??= new EpgService(cacheDirectory);
+        }
     }
 
     /// <summary>Hay guia cargada en memoria.</summary>

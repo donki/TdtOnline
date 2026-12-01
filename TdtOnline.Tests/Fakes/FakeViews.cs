@@ -70,6 +70,9 @@ public sealed class FakeHomeView : IHomeView
     public void OpenPlayer(Channel channel) => Opened.Add("player:" + channel.Name);
     public void OpenAbout() => Opened.Add("about");
     public void OpenGuide() => Opened.Add("guide");
+    public void OpenRadio() => Opened.Add("radio");
+    public int Closed { get; private set; }
+    public void Close() => Closed++;
 }
 
 /// <summary>El reproductor sin ExoPlayer.</summary>
@@ -90,6 +93,8 @@ public sealed class FakePlayerView : IPlayerView
     public void ShowProgram(string info, string? description) => Programs.Add((info, description));
     public void ShowError(string? text) => Errors.Add(text);
     public void PlayUrl(string url) => Played.Add(url);
+    public List<string?> Artwork { get; } = [];
+    public void ShowArtwork(string? logoUrl) => Artwork.Add(logoUrl);
 }
 
 /// <summary>La parrilla sin Android.</summary>
@@ -110,6 +115,10 @@ public sealed class FakeGuideView : IGuideView
 
     public void ShowEmpty(string? text) => Empty = text;
     public void OpenPlayer(Channel channel) => Opened.Add(channel.Name);
+    public string? Title { get; private set; }
+    public void SetTitle(string text) => Title = text;
+    public string? Detail { get; private set; } = "sin tocar";
+    public void ShowDetail(string? text) => Detail = text;
 }
 
 /// <summary>Ajustes sin Android.</summary>

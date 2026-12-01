@@ -4,7 +4,6 @@ using Android.Views;
 using Android.Widget;
 using AndroidX.AppCompat.App;
 using AndroidX.RecyclerView.Widget;
-using TdtOnline.Localization;
 using TdtOnline.Models;
 using TdtOnline.Services;
 
@@ -24,12 +23,20 @@ namespace TdtOnline;
 public sealed class GuideActivity : AppCompatActivity, IGuideView
 {
     private const int ProgramsPerChannel = GuideLogic.ProgramsPerChannel;
+    private const string ExtraRadio = "radio";
 
     private GuidePresenter _presenter = null!;
+    private MediaKind _kind;
 
+    private TextView _title = null!;
     private TextView _empty = null!;
     private TextView _clock = null!;
+    private TextView _detail = null!;
     private RowAdapter _adapter = null!;
+
+    /// <summary>La parrilla de la tele o la guia de la radio.</summary>
+    public static Android.Content.Intent IntentFor(Android.Content.Context context, MediaKind kind) =>
+        new Android.Content.Intent(context, typeof(GuideActivity)).PutExtra(ExtraRadio, kind == MediaKind.Radio);
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -37,16 +44,18 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
         SetContentView(Resource.Layout.activity_guide);
 
         var cache = CacheDir!.AbsolutePath;
-        var prefs = new UserPreferences(this);
-        var epg = EpgService.Shared(cache);
-        _presenter = new GuidePresenter(this, new ChannelCatalog(cache, prefs), prefs, epg);
+        _kind = Intent?.GetBooleanExtra(ExtraRadio, false) == true ? MediaKind.Radio : MediaKind.Tv;
+        var prefs = new UserPreferences(this, _kind);
+        var epg = EpgService.Shared(cache, _kind);
+        _presenter = new GuidePresenter(this, ChannelCatalog.For(_kind, cache, prefs), prefs, epg);
 
-        FindViewById<TextView>(Resource.Id.title)!.Text = Loc.Get("Guide");
+        _title = FindViewById<TextView>(Resource.Id.title)!;
         _clock = FindViewById<TextView>(Resource.Id.clock)!;
         _empty = FindViewById<TextView>(Resource.Id.empty)!;
+        _detail = FindViewById<TextView>(Resource.Id.detail)!;
         var rows = FindViewById<RecyclerView>(Resource.Id.rows)!;
         rows.SetLayoutManager(new LinearLayoutManager(this));
-        _adapter = new RowAdapter(new LogoLoader(cache), epg, _presenter.Play);
+        _adapter = new RowAdapter(new LogoLoader(cache), epg, _presenter);
         rows.SetAdapter(_adapter);
 
         _ = _presenter.StartAsync();
@@ -75,7 +84,16 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
             _empty.Text = text;
     }
 
-    public void OpenPlayer(Channel channel) => StartActivity(PlayerActivity.IntentFor(this, channel));
+    public void OpenPlayer(Channel channel) => StartActivity(PlayerActivity.IntentFor(this, channel, _kind));
+
+    public void SetTitle(string text) => _title.Text = text;
+
+    public void ShowDetail(string? text)
+    {
+        _detail.Visibility = text is null ? ViewStates.Gone : ViewStates.Visible;
+        if (text is not null)
+            _detail.Text = text;
+    }
 
     // =====================================================================
     //  Adaptadores
@@ -90,17 +108,15 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
     private static void FitToFontScale(View view, bool width)
     {
         var scale = view.Resources?.Configuration?.FontScale ?? 1f;
-        if (scale <= 1f || view.LayoutParameters is not { } lp)
+        if (view.LayoutParameters is not { } lp)
             return;
 
-        if (lp.Height > 0)
-            lp.Height = (int)(lp.Height * scale);
-        if (width && lp.Width > 0)
-            lp.Width = (int)(lp.Width * scale);
+        lp.Height = GuideLogic.FontScaled(lp.Height, scale);
+        lp.Width = width ? GuideLogic.FontScaled(lp.Width, scale) : lp.Width;
         view.LayoutParameters = lp;
     }
 
-    private sealed class RowAdapter(LogoLoader logos, EpgService epg, Action<Channel> onPlay) : RecyclerView.Adapter
+    private sealed class RowAdapter(LogoLoader logos, EpgService epg, GuidePresenter presenter) : RecyclerView.Adapter
     {
         private IReadOnlyList<Channel> _items = [];
 
@@ -123,11 +139,20 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
             FitToFontScale(holder.Programs, width: false);
             holder.Programs.SetLayoutManager(new LinearLayoutManager(parent.Context, LinearLayoutManager.Horizontal, false));
             holder.Programs.SetRecycledViewPool(_pool);
-            holder.Programs.SetAdapter(new ProgramAdapter(() => onPlay(_items[holder.BindingAdapterPosition])));
+            Channel? RowChannel() =>
+                holder.BindingAdapterPosition != RecyclerView.NoPosition ? _items[holder.BindingAdapterPosition] : null;
+            holder.Programs.SetAdapter(new ProgramAdapter(
+                () => { if (RowChannel() is { } ch) presenter.Play(ch); },
+                p => { if (RowChannel() is { } ch) presenter.Focus(ch, p, DateTimeOffset.UtcNow.ToUnixTimeSeconds()); }));
             holder.Channel.Click += (_, _) =>
             {
-                if (holder.BindingAdapterPosition != RecyclerView.NoPosition)
-                    onPlay(_items[holder.BindingAdapterPosition]);
+                if (RowChannel() is { } ch)
+                    presenter.Play(ch);
+            };
+            holder.Channel.FocusChange += (_, args) =>
+            {
+                if (args.HasFocus)
+                    presenter.ClearFocus();
             };
             return holder;
         }
@@ -159,7 +184,7 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
         }
     }
 
-    private sealed class ProgramAdapter(Action onPlay) : RecyclerView.Adapter
+    private sealed class ProgramAdapter(Action onPlay, Action<EpgProgram> onFocus) : RecyclerView.Adapter
     {
         private IReadOnlyList<EpgProgram> _items = [];
 
@@ -175,8 +200,16 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
         {
             var view = LayoutInflater.From(parent.Context)!.Inflate(Resource.Layout.item_guide_program, parent, false)!;
             FitToFontScale(view, width: true);
+            var holder = new Holder(view);
             view.Click += (_, _) => onPlay();
-            return new Holder(view);
+            // Con el foco (la cruceta en la tele) se lee debajo la hora, el titulo y la descripcion.
+            view.FocusChange += (_, args) =>
+            {
+                var position = holder.BindingAdapterPosition;
+                if (args.HasFocus && position != RecyclerView.NoPosition && position < _items.Count)
+                    onFocus(_items[position]);
+            };
+            return holder;
         }
 
         public override void OnBindViewHolder(RecyclerView.ViewHolder holder, int position)

@@ -19,6 +19,11 @@ namespace TdtOnline;
 /// Que direccion probar, el favorito y la guia los lleva <see cref="PlayerPresenter"/> (probado sin
 /// dispositivo); aqui solo esta ExoPlayer y las vistas. En la tele el mando maneja el PlayerView
 /// (pausa/reanudar con OK); atras vuelve a la lista.
+///
+/// La radio usa este mismo reproductor: en lugar del video sale el logotipo de la emisora, la
+/// pantalla se puede apagar y sigue sonando al salir de la aplicacion (inicio, otra app o pantalla
+/// apagada) hasta que se vuelve y se pulsa atras. Sin servicio en primer plano ni notificacion: el
+/// reproductor vive mientras viva la actividad.
 /// </remarks>
 [Activity(
     Label = "TDT Online",
@@ -27,11 +32,6 @@ namespace TdtOnline;
     ScreenOrientation = ScreenOrientation.SensorLandscape)]
 public sealed class PlayerActivity : AppCompatActivity, IPlayerView
 {
-    public const string ExtraName = "name";
-    public const string ExtraUrls = "urls";
-    public const string ExtraEpgId = "epg_id";
-    public const string ExtraResolver = "resolver";
-
     private IExoPlayer? _player;
     private PlayerView _view = null!;
     private TextView _error = null!;
@@ -42,16 +42,13 @@ public sealed class PlayerActivity : AppCompatActivity, IPlayerView
 
     private PlayerPresenter _presenter = null!;
 
-    /// <summary>El intent que abre este reproductor con un canal: lo usan la lista y la parrilla.</summary>
-    public static Intent IntentFor(Context context, Channel channel)
+    /// <summary>El intent que abre este reproductor con un canal o una emisora: lo usan la lista y la parrilla.</summary>
+    public static Intent IntentFor(Context context, Channel channel, MediaKind kind = MediaKind.Tv)
     {
-        var intent = new Intent(context, typeof(PlayerActivity));
-        intent.PutExtra(ExtraName, channel.Name);
-        intent.PutExtra(ExtraUrls, channel.StreamUrls.ToArray());
-        if (!string.IsNullOrWhiteSpace(channel.EpgId))
-            intent.PutExtra(ExtraEpgId, channel.EpgId);
-        if (channel.Resolver is not null)
-            intent.PutExtra(ExtraResolver, channel.Resolver);
+        var request = PlayerRequest.For(channel, kind);
+        var intent = new Intent(context, typeof(PlayerActivity)).PutExtra(PlayerRequest.ExtraUrls, request.Urls)!;
+        foreach (var (key, value) in request.Texts())
+            intent.PutExtra(key, value);
         return intent;
     }
 
@@ -68,14 +65,26 @@ public sealed class PlayerActivity : AppCompatActivity, IPlayerView
         _epgDesc = FindViewById<TextView>(Resource.Id.epgDesc)!;
         _btnFavorite = FindViewById<ImageView>(Resource.Id.btn_player_favorite)!;
 
-        _presenter = new PlayerPresenter(this, new UserPreferences(this), EpgService.Shared(CacheDir!.AbsolutePath),
-            Intent?.GetStringExtra(ExtraName), Intent?.GetStringArrayExtra(ExtraUrls),
-            Intent?.GetStringExtra(ExtraEpgId), Intent?.GetStringExtra(ExtraResolver));
+        var request = PlayerRequest.Read(key => Intent?.GetStringExtra(key), key => Intent?.GetStringArrayExtra(key));
+        _presenter = PlayerPresenter.For(this, new SharedPreferencesStore(this, UserPreferences.PrefsName), CacheDir!.AbsolutePath, request);
 
         _btnFavorite.Click += (_, _) => _presenter.ToggleFavorite();
 
-        // Enlazar visibilidad de overlay con los controles del reproductor
-        _view.SetControllerVisibilityListener(new ControllerVisibility(overlay));
+        if (_presenter.PlaysInBackground)
+        {
+            // Solo se oye: la pantalla se puede apagar, el movil se puede girar y los controles y el
+            // nombre de la emisora se quedan a la vista (no hay video que tapar).
+            FindViewById<View>(Resource.Id.player_root)!.KeepScreenOn = false;
+            RequestedOrientation = ScreenOrientation.Unspecified;
+            _view.ControllerShowTimeoutMs = 0;
+            _view.ControllerHideOnTouch = false;
+            overlay.Visibility = ViewStates.Visible;
+        }
+        else
+        {
+            // Enlazar visibilidad de overlay con los controles del reproductor
+            _view.SetControllerVisibilityListener(new ControllerVisibility(overlay));
+        }
 
         _ = _presenter.CreateAsync();
     }
@@ -86,20 +95,66 @@ public sealed class PlayerActivity : AppCompatActivity, IPlayerView
     protected override void OnStart()
     {
         base.OnStart();
-        _player = new ExoPlayerBuilder(this).Build()!;
+        // La radio que sigue sonando desde antes de salir no se vuelve a empezar.
+        if (_player is not null)
+            return;
+
+        _player = BuildPlayer();
         _player.AddListener(new Listener(this));
         _view.Player = _player;
 
         _ = _presenter.StartAsync();
     }
 
+    /// <summary>
+    /// ExoPlayer con las redirecciones de https a http permitidas: muchas emisoras de radio (y algun
+    /// canal) dan una direccion que redirige a su servidor de emision por http, y por defecto ExoPlayer
+    /// no las sigue. En la radio, ademas, se queda con el foco de audio (se calla si suena otra app) y
+    /// mantiene la wifi despierta con la pantalla apagada.
+    /// </summary>
+    private IExoPlayer BuildPlayer()
+    {
+        var http = new AndroidX.Media3.DataSource.DefaultHttpDataSource.Factory().SetAllowCrossProtocolRedirects(true)!;
+        var sources = new AndroidX.Media3.ExoPlayer.Source.DefaultMediaSourceFactory(
+            new AndroidX.Media3.DataSource.DefaultDataSource.Factory(this, http));
+        var player = new ExoPlayerBuilder(this).SetMediaSourceFactory(sources)!.Build()!;
+
+        if (_presenter.PlaysInBackground)
+        {
+            var audio = new AudioAttributes.Builder()
+                .SetUsage(C.UsageMedia)!
+                .SetContentType(C.AudioContentTypeMusic)!
+                .Build()!;
+            player.SetAudioAttributes(audio, true);
+            player.SetWakeMode(C.WakeModeNetwork);
+        }
+
+        return player;
+    }
+
     protected override void OnStop()
     {
+        // La radio sigue sonando con la aplicacion en segundo plano; se para al cerrar el reproductor.
+        if (!_presenter.PlaysInBackground)
+            ReleasePlayer();
+        base.OnStop();
+    }
+
+    protected override void OnDestroy()
+    {
+        ReleasePlayer();
+        base.OnDestroy();
+    }
+
+    private void ReleasePlayer()
+    {
+        if (_player is null)
+            return;
+
         _presenter.Stop();
         _view.Player = null;
-        _player?.Release();
+        _player.Release();
         _player = null;
-        base.OnStop();
     }
 
     // =====================================================================
@@ -133,6 +188,21 @@ public sealed class PlayerActivity : AppCompatActivity, IPlayerView
         _error.Visibility = text is null ? ViewStates.Gone : ViewStates.Visible;
         if (text is not null)
             _error.Text = text;
+    }
+
+    public void ShowArtwork(string? logoUrl) => _ = ShowArtworkAsync(logoUrl);
+
+    private async Task ShowArtworkAsync(string? logoUrl)
+    {
+        var bitmap = await new LogoLoader(CacheDir!.AbsolutePath).GetAsync(logoUrl);
+        if (bitmap is null)
+            return;
+
+        RunOnUiThread(() =>
+        {
+            _view.ArtworkDisplayMode = PlayerView.ArtworkDisplayModeFit;
+            _view.DefaultArtwork = new Android.Graphics.Drawables.BitmapDrawable(Resources, bitmap);
+        });
     }
 
     public void PlayUrl(string url)

@@ -55,6 +55,7 @@
     <Compile Include="..\Services\SettingsPresenter.cs" Link="App\Services\SettingsPresenter.cs" />
     <Compile Include="..\Services\ErrorReporter.cs" Link="App\Services\ErrorReporter.cs" />
     <Compile Include="..\Services\LogoStore.cs" Link="App\Services\LogoStore.cs" />
+    <Compile Include="..\Services\PlayerRequest.cs" Link="App\Services\PlayerRequest.cs" />
   </ItemGroup>
 
 </Project>

@@ -24,6 +24,9 @@ public interface IPlayerView
     void ShowError(string? text);
 
     void PlayUrl(string url);
+
+    /// <summary>La radio: el logotipo de la emisora en vez del video.</summary>
+    void ShowArtwork(string? logoUrl);
 }
 
 /// <summary>
@@ -45,14 +48,20 @@ public sealed class PlayerPresenter
 
     private readonly string? _epgId;
     private readonly string? _resolver;
+    private readonly MediaKind _kind;
+    private readonly string? _logoUrl;
     // Que direccion probar y que hacer al fallar (incluidas las cadenas que la dan al ir a verlas, DMAX).
     private readonly StreamFailover _streams;
     private CancellationTokenSource? _resolving;
 
+    /// <param name="kind">En la radio se enseña el logotipo y sigue sonando con la app en segundo plano.</param>
     public PlayerPresenter(IPlayerView view, UserPreferences prefs, EpgService epg,
         string? name, string[]? urls, string? epgId, string? resolver,
-        Func<string, CancellationToken, Task<string[]>>? resolve = null, Func<DateTime>? utcNow = null)
+        Func<string, CancellationToken, Task<string[]>>? resolve = null, Func<DateTime>? utcNow = null,
+        MediaKind kind = MediaKind.Tv, string? logoUrl = null)
     {
+        _kind = kind;
+        _logoUrl = logoUrl;
         _view = view;
         _prefs = prefs;
         _epg = epg;
@@ -64,13 +73,32 @@ public sealed class PlayerPresenter
         _streams = new StreamFailover(urls ?? [], resolver);
     }
 
+    /// <summary>El reproductor de lo que llega en el intent.</summary>
+    public static PlayerPresenter For(IPlayerView view, IPreferenceStore store, string cacheDirectory, PlayerRequest request) =>
+        new(view, UserPreferences.For(store, request.Kind), EpgService.Shared(cacheDirectory, request.Kind),
+            request.Name, request.Urls, request.EpgId, request.Resolver, kind: request.Kind, logoUrl: request.LogoUrl);
+
     public string ChannelName { get; }
+
+    /// <summary>La radio sigue sonando al salir de la aplicacion (inicio, pantalla apagada); la tele no.</summary>
+    public bool PlaysInBackground => _kind == MediaKind.Radio;
 
     /// <summary>Al crear la pantalla: titulo, favorito, guia y apuntarlo como ultimo canal visto.</summary>
     public Task CreateAsync()
     {
         _view.SetTitle(ChannelName);
         _view.SetFavorite(_prefs.IsFavorite(ChannelName));
+        if (_kind == MediaKind.Radio)
+        {
+            _view.ShowArtwork(_logoUrl);
+            // Que siga sonando al salir se explica una vez: si no, parece que la app no se cierra.
+            if (!_prefs.RadioTipShown)
+            {
+                _prefs.RadioTipShown = true;
+                _view.ShowMessage(Loc.Get("RadioBackground"));
+            }
+        }
+
         var epg = LoadEpgAsync();
 
         if (!string.IsNullOrWhiteSpace(ChannelName))
@@ -162,7 +190,7 @@ public sealed class PlayerPresenter
     {
         if (!_view.HasPlayer || _streams.CurrentUrl is not { } url)
         {
-            _view.ShowError(Loc.Get("PlayFailed"));
+            _view.ShowError(Loc.Get(Loc.For("PlayFailed", _kind)));
             return;
         }
 

@@ -9,6 +9,9 @@ public sealed class LogoStore
 {
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
+    /// <summary>Los logotipos ya decodificados (en Android, <c>Bitmap</c>), por direccion.</summary>
+    private readonly Dictionary<string, object> _decoded = new();
+
     public LogoStore(string cacheDirectory)
     {
         Directory = Path.Combine(cacheDirectory, "logos");
@@ -30,6 +33,45 @@ public sealed class LogoStore
         var bytes = await _http.GetByteArrayAsync(url).ConfigureAwait(false);
         await File.WriteAllBytesAsync(file, bytes).ConfigureAwait(false);
         return bytes;
+    }
+
+    /// <summary>El logotipo ya decodificado en memoria, si lo esta.</summary>
+    public bool TryGetDecoded<T>(string url, out T? value) where T : class
+    {
+        lock (_decoded)
+        {
+            value = _decoded.TryGetValue(url, out var cached) ? cached as T : null;
+            return value is not null;
+        }
+    }
+
+    /// <summary>
+    /// El logotipo decodificado: de memoria, o de la copia en disco o la red y se decodifica con
+    /// <paramref name="decode"/>. Null si no hay direccion, no baja o no se puede decodificar: sin
+    /// logotipo se ve el nombre, no es un error que enseñar.
+    /// </summary>
+    public async Task<T?> GetDecodedAsync<T>(string? url, Func<byte[], Task<T?>> decode) where T : class
+    {
+        if (string.IsNullOrEmpty(url))
+            return null;
+        if (TryGetDecoded<T>(url, out var cached))
+            return cached;
+
+        try
+        {
+            var value = await decode(await GetBytesAsync(url).ConfigureAwait(false)).ConfigureAwait(false);
+            if (value is not null)
+            {
+                lock (_decoded)
+                    _decoded[url] = value;
+            }
+
+            return value;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     internal static string Hash(string url)

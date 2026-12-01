@@ -4,6 +4,9 @@
   <!-- INTERNET: los canales se ven por internet; es la funcion entera de la aplicacion. -->
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- WAKE_LOCK: la radio sigue sonando con la pantalla apagada (ExoPlayer mantiene la wifi
+       despierta mientras suena). Permiso normal: no se pide al usuario. -->
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
 
   <!--
     Android TV: ni pantalla tactil ni la biblioteca Leanback son obligatorias, asi que Play ofrece
