@@ -45,6 +45,8 @@ public sealed class OtherPresenterTests : IDisposable
         presenter.Play(presenter.Rows[1]);
         Assert.Equal("La 1", _prefs.LastChannel);
         Assert.Equal(["La 1"], view.Opened);
+        // CANAL+ / CANAL- se moveran por los canales de la parrilla.
+        Assert.Equal(["24h", "La 1", "Antena 3"], view.Playlists.Single().Select(c => c.Name));
     }
 
     [Fact]

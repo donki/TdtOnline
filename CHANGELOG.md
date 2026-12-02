@@ -1,5 +1,30 @@
 # Changelog — TDT Online
 
+## 2026.12.02.0 — La parrilla, también durante el fútbol; CANAL+ y CANAL- en el mando
+
+- **La guía ya no se queda vacía.** La guía de programación sale de TDTChannels
+  (`tdtchannels.com`), que va detrás de Cloudflare; desde España los operadores cortan las IP de
+  Cloudflare durante los partidos de fútbol y la parrilla se quedaba con los canales y sin ningún
+  programa. Ahora la app baja primero una **copia** que [donki/tdt-canales](https://github.com/donki/tdt-canales)
+  publica cada tres horas en GitHub Pages (`https://donki.github.io/tdt-canales/epg/TV.json` y
+  `RADIO.json`) desde los servidores de GitHub, que no están en España; si la copia no contesta,
+  va a la original. La copia va primero porque github.io no pasa por Cloudflare y contesta
+  siempre, y la guía cubre varios días: tres horas de retraso no se notan, mientras que al revés
+  cada carga durante el bloqueo esperaría a que venciera la conexión con la original.
+- **Menos espera.** Si una fuente no contesta en **8 s** se pasa a la siguiente (antes se esperaban
+  25 s y luego nada); la descarga de la guía entera tiene hasta 60 s. La copia en disco sigue de
+  último recurso, y solo se guarda una guía que se ha podido leer y trae canales: una respuesta
+  vacía o rota ya no borra la que había.
+- **«Cargando la guía…» para siempre.** Si no llega guía de ningún sitio ni hay copia, la parrilla
+  dice que ahora no hay guía en vez de seguir «cargando».
+- **CANAL+ / CANAL- del mando** en el reproductor: pasan al canal siguiente o anterior de la lista
+  desde la que se abrió (la categoría, Favoritos, la búsqueda o la parrilla), dando la vuelta en los
+  extremos; si no hay lista (el último canal, o Android cerró la app), la de todos los canales.
+  También **Av Pág / Re Pág**. Al cambiar se ve un momento el nombre del canal con su programa,
+  y queda como «último canal»; al volver, el foco va a la tarjeta del último canal visto.
+- **Privacidad** (Acerca de, en español e inglés): dice de dónde salen las guías.
+- 284 pruebas; cobertura de toda la app 69,2 % (1 594 de 2 305 líneas; antes 67,8 %).
+
 ## 2026.12.01.0 — Radio y guía completa
 
 - **Radio.** Botón nuevo en la cabecera (icono de radio) que abre las **emisoras de radio**

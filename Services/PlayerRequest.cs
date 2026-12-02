@@ -42,3 +42,39 @@ public sealed record PlayerRequest(string Name, string[] Urls, string? EpgId, st
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }
+
+/// <summary>
+/// La lista desde la que se abrio el reproductor (la categoria, los favoritos, la busqueda o la
+/// parrilla), para que CANAL+ y CANAL- pasen al canal siguiente o anterior de esa misma lista.
+/// </summary>
+/// <remarks>
+/// No va en el intent: «Todos» o la radio son cientos de canales con sus direcciones y el intent
+/// tiene un tope de tamaño. Se queda en memoria del proceso, una para la tele y otra para la radio;
+/// si Android cierra el proceso y vuelve al reproductor, no hay lista y se usa la completa.
+/// </remarks>
+public static class PlayerPlaylist
+{
+    private static readonly object Lock = new();
+    private static IReadOnlyList<Channel>? _tv;
+    private static IReadOnlyList<Channel>? _radio;
+
+    public static void Set(MediaKind kind, IReadOnlyList<Channel> channels)
+    {
+        // Copia: la lista de la pantalla puede cambiar despues (otra categoria, otra busqueda).
+        IReadOnlyList<Channel> copy = [.. channels];
+        lock (Lock)
+        {
+            if (kind == MediaKind.Radio)
+                _radio = copy;
+            else
+                _tv = copy;
+        }
+    }
+
+    /// <summary>La ultima lista de ese tipo, o null si no hay.</summary>
+    public static IReadOnlyList<Channel>? Get(MediaKind kind)
+    {
+        lock (Lock)
+            return kind == MediaKind.Radio ? _radio : _tv;
+    }
+}

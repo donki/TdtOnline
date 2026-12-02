@@ -100,9 +100,9 @@ y pasan los toques a un presentador sin Android (`HomePresenter`, `PlayerPresent
 `GuidePresenter`, `SettingsPresenter`; «Acerca de» en `AboutLogic`; lo que se le pasa al
 reproductor en `PlayerRequest`). Todo se prueba sin red externa
 ni Android: lo que sale a la red (listas, guía, logotipos y el servicio de DMAX) va contra un
-servidor local en 127.0.0.1. Estado a 2026-12-01: **254 pruebas** (todas pasan), **100 %** del
-código instrumentado salvo el constructor de Android de `UserPreferences`, y **67,8 %** sobre toda
-la app con la medida común (`Mobile/Shared/cobertura-app.py`, General §8.6: 1 466 de 2 162 líneas
+servidor local en 127.0.0.1. Estado a 2026-12-02: **284 pruebas** (todas pasan), **100 %** del
+código instrumentado salvo el constructor de Android de `UserPreferences`, y **69,2 %** sobre toda
+la app con la medida común (`Mobile/Shared/cobertura-app.py`, General §8.6: 1 594 de 2 305 líneas
 ejecutables).
 Entre ellas, las de `InlineIcons`: ningún texto, diseño ni código de la app lleva emoji
 (General §6.2). Lo que queda sin probar es solo el enlace con Android (inflar vistas, adaptadores de
@@ -119,7 +119,8 @@ dotnet tool run reportgenerator -reports:"TdtOnline.Tests/TestResults/*/coverage
 ## Funcionalidades completadas (v2026.09.12.1)
 
 - Canales favoritos con pulsación larga / tecla de mando y categoría inicial dinámica «Favoritos» (con la estrella dibujada, sin emoji desde la v2026.11.16.0).
-- Guía de programación (EPG) en directo desde TDTChannels (`TV.json`), visible en tarjetas y reproductor.
+- Guía de programación (EPG) en directo desde TDTChannels (`TV.json`), visible en tarjetas y reproductor. Desde la v2026.12.02.0 se baja de la copia de tdt-canales en GitHub Pages (`donki.github.io/tdt-canales/epg/`) y, si no contesta, de `tdtchannels.com`: en España este último deja de contestar durante los partidos de fútbol.
+- CANAL+ / CANAL- (y Av Pág / Re Pág) del mando en el reproductor: canal siguiente o anterior de la lista desde la que se abrió (v2026.12.02.0).
 - Persistencia de último canal visto para reanudación rápida.
 - Diálogo canónico «Acerca de» (autor Josep Solà, Socratic, licencia MIT, transparencia de emisiones abiertas).
 - Ficha oficial para Google Play redactada en `Mobile/GooglePlayConsole/TdtOnline/ficha.md`.

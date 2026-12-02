@@ -77,6 +77,17 @@ public class LocTests : IDisposable
         Assert.Equal(guide, Loc.Get("Guide"));
     }
 
+    [Theory]
+    [InlineData("Spanish")]
+    [InlineData("English")]
+    public void Privacy_SaysWhereTheGuidesComeFrom(string language)
+    {
+        var text = Table(language)["PrivacyText"];
+
+        Assert.Contains("donki.github.io/tdt-canales", text);
+        Assert.Contains("tdtchannels.com", text);
+    }
+
     [Fact]
     public void UnknownKeyGivesEmpty()
     {

@@ -19,6 +19,10 @@ public static class KeyCodes
     public const int Info = (int)Android.Views.Keycode.Info;
     public const int ProgRed = (int)Android.Views.Keycode.ProgRed;
     public const int ProgYellow = (int)Android.Views.Keycode.ProgYellow;
+    public const int ChannelUp = (int)Android.Views.Keycode.ChannelUp;
+    public const int ChannelDown = (int)Android.Views.Keycode.ChannelDown;
+    public const int PageUp = (int)Android.Views.Keycode.PageUp;
+    public const int PageDown = (int)Android.Views.Keycode.PageDown;
     // Solo es el numero: la version (Android 9) se mira al atender la tecla, en HomePresenter.KeyDown.
 #pragma warning disable CA1416
     public const int Refresh = (int)Android.Views.Keycode.Refresh;
@@ -33,6 +37,10 @@ public static class KeyCodes
     public const int Info = 165;
     public const int ProgRed = 183;
     public const int ProgYellow = 185;
+    public const int ChannelUp = 166;
+    public const int ChannelDown = 167;
+    public const int PageUp = 92;
+    public const int PageDown = 93;
     public const int Refresh = 285;
 #endif
 
@@ -95,7 +103,8 @@ public interface IHomeView
 
     void HideApp();
 
-    void OpenPlayer(Channel channel);
+    /// <param name="playlist">La lista desde la que se abre (para CANAL+ y CANAL- en el reproductor).</param>
+    void OpenPlayer(Channel channel, IReadOnlyList<Channel> playlist);
 
     void OpenAbout();
 
@@ -210,7 +219,11 @@ public sealed class HomePresenter
         if (_lastPlayed is null)
             return;
 
-        var position = HomeLogic.IndexOf(_visible, _lastPlayed.Name);
+        // Con CANAL+ y CANAL- se puede haber cambiado de canal en el reproductor: el foco va al ultimo visto.
+        var name = string.IsNullOrWhiteSpace(_prefs.LastChannel) ? _lastPlayed.Name : _prefs.LastChannel;
+        var position = HomeLogic.IndexOf(_visible, name);
+        if (position < 0)
+            position = HomeLogic.IndexOf(_visible, _lastPlayed.Name);
         if (position >= 0)
             _view.FocusCardAt(position);
     }
@@ -364,7 +377,7 @@ public sealed class HomePresenter
         _lastPlayed = channel;
         _prefs.LastChannel = channel.Name;
         UpdateLastChannel();
-        _view.OpenPlayer(channel);
+        _view.OpenPlayer(channel, HomeLogic.Playlist(_visible, _raw, channel));
     }
 
     /// <summary>Las teclas del mando de la pantalla; true = atendida.</summary>

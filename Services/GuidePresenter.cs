@@ -15,7 +15,8 @@ public interface IGuideView
     /// <summary>El aviso de parrilla vacia; null = oculto.</summary>
     void ShowEmpty(string? text);
 
-    void OpenPlayer(Channel channel);
+    /// <param name="playlist">Los canales de la parrilla (para CANAL+ y CANAL- en el reproductor).</param>
+    void OpenPlayer(Channel channel, IReadOnlyList<Channel> playlist);
 
     void SetTitle(string text);
 
@@ -90,7 +91,7 @@ public sealed class GuidePresenter
     {
         Rows = GuideLogic.Rows(_categories, _prefs.GetFavorites(), _epg.Has);
         _view.ShowRows(Rows);
-        _view.ShowEmpty(Rows.Count == 0 ? GuideLogic.EmptyText(_epg.IsLoaded, _kind) : null);
+        _view.ShowEmpty(Rows.Count == 0 ? GuideLogic.EmptyText(_epg.Finished, _kind) : null);
     }
 
     /// <summary>Se posa el foco en un programa: su hora, titulo y descripcion debajo de la parrilla.</summary>
@@ -103,6 +104,6 @@ public sealed class GuidePresenter
     public void Play(Channel channel)
     {
         _prefs.LastChannel = channel.Name;
-        _view.OpenPlayer(channel);
+        _view.OpenPlayer(channel, Rows);
     }
 }

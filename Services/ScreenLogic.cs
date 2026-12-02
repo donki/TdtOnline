@@ -126,6 +126,13 @@ public static class HomeLogic
     public static string FavoriteToggledText(string channel, bool added) =>
         Loc.Format(added ? "FavoriteAdded" : "FavoriteRemoved", channel);
 
+    /// <summary>
+    /// La lista que se le pasa al reproductor para CANAL+ y CANAL-: lo que se ve (la categoria, los
+    /// favoritos o la busqueda) si el canal esta ahi; si no (el ultimo canal), todos los canales.
+    /// </summary>
+    public static IReadOnlyList<Channel> Playlist(IReadOnlyList<Channel> visible, IEnumerable<Category> raw, Channel channel) =>
+        IndexOf(visible, channel.Name) >= 0 ? visible : ChannelLists.AllChannels(raw);
+
     /// <summary>Posicion del canal con ese nombre en lo que se ve, o -1.</summary>
     public static int IndexOf(IReadOnlyList<Channel> channels, string name)
     {
@@ -167,7 +174,7 @@ public static class GuideLogic
     /// </summary>
     public static int FontScaled(int size, float fontScale) => fontScale <= 1f || size <= 0 ? size : (int)(size * fontScale);
 
-    /// <summary>Texto con la parrilla vacia: aun cargando o sin datos.</summary>
+    /// <summary>Texto con la parrilla vacia: aun cargando o, terminada la carga, sin datos.</summary>
     public static string EmptyText(bool guideLoaded, MediaKind kind = MediaKind.Tv) =>
         Loc.Get(guideLoaded ? Loc.For("GuideEmpty", kind) : "GuideLoading");
 

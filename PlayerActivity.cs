@@ -43,8 +43,10 @@ public sealed class PlayerActivity : AppCompatActivity, IPlayerView
     private PlayerPresenter _presenter = null!;
 
     /// <summary>El intent que abre este reproductor con un canal o una emisora: lo usan la lista y la parrilla.</summary>
-    public static Intent IntentFor(Context context, Channel channel, MediaKind kind = MediaKind.Tv)
+    /// <param name="playlist">La lista desde la que se abre: CANAL+ y CANAL- se mueven por ella.</param>
+    public static Intent IntentFor(Context context, Channel channel, MediaKind kind, IReadOnlyList<Channel> playlist)
     {
+        PlayerPlaylist.Set(kind, playlist);
         var request = PlayerRequest.For(channel, kind);
         var intent = new Intent(context, typeof(PlayerActivity)).PutExtra(PlayerRequest.ExtraUrls, request.Urls)!;
         foreach (var (key, value) in request.Texts())
@@ -91,6 +93,22 @@ public sealed class PlayerActivity : AppCompatActivity, IPlayerView
 
     public override bool OnKeyDown([Android.Runtime.GeneratedEnum] Keycode keyCode, KeyEvent? e) =>
         _presenter.KeyDown((int)keyCode) || base.OnKeyDown(keyCode, e);
+
+    /// <summary>
+    /// CANAL+ y CANAL- (y avance/retroceso de pagina) se atienden antes de que lleguen al PlayerView,
+    /// que con los controles a la vista se queda las teclas del mando.
+    /// </summary>
+    public override bool DispatchKeyEvent(KeyEvent? e)
+    {
+        if (e is not null && PlayerPresenter.IsChannelKey((int)e.KeyCode))
+        {
+            if (e.Action == KeyEventActions.Down)
+                _presenter.KeyDown((int)e.KeyCode);
+            return true;
+        }
+
+        return base.DispatchKeyEvent(e);
+    }
 
     protected override void OnStart()
     {
@@ -182,6 +200,15 @@ public sealed class PlayerActivity : AppCompatActivity, IPlayerView
         _epgDesc.Text = description;
         _epgDesc.Visibility = ViewStates.Visible;
     }
+
+    public void ClearProgram()
+    {
+        _epgInfo.Visibility = ViewStates.Gone;
+        _epgDesc.Visibility = ViewStates.Gone;
+    }
+
+    /// <summary>El nombre del canal un momento: el rotulo va con los controles, que se ocultan solos.</summary>
+    public void ShowChannelBanner() => _view.ShowController();
 
     public void ShowError(string? text)
     {

@@ -20,6 +20,12 @@ public interface IPlayerView
     /// <summary>El programa en emision y su descripcion (null = sin descripcion).</summary>
     void ShowProgram(string info, string? description);
 
+    /// <summary>Oculta el programa (se ha cambiado a un canal que aun no lo tiene).</summary>
+    void ClearProgram();
+
+    /// <summary>Enseña un momento el nombre del canal (al cambiar con CANAL+ / CANAL-).</summary>
+    void ShowChannelBanner();
+
     /// <summary>El aviso sobre el video; null = oculto.</summary>
     void ShowError(string? text);
 
@@ -46,21 +52,31 @@ public sealed class PlayerPresenter
     private readonly Func<string, CancellationToken, Task<string[]>> _resolve;
     private readonly Func<DateTime> _utcNow;
 
-    private readonly string? _epgId;
-    private readonly string? _resolver;
+    private string? _epgId;
+    private string? _resolver;
     private readonly MediaKind _kind;
-    private readonly string? _logoUrl;
+    private string? _logoUrl;
     // Que direccion probar y que hacer al fallar (incluidas las cadenas que la dan al ir a verlas, DMAX).
-    private readonly StreamFailover _streams;
+    private StreamFailover _streams;
     private CancellationTokenSource? _resolving;
 
+    // CANAL+ / CANAL-: la lista desde la que se abrio y, si no hay, como cargar la completa.
+    private readonly IReadOnlyList<Channel>? _playlist;
+    private readonly Func<Task<IReadOnlyList<Channel>>>? _loadAll;
+    private Task<IReadOnlyList<Channel>>? _all;
+
     /// <param name="kind">En la radio se enseña el logotipo y sigue sonando con la app en segundo plano.</param>
+    /// <param name="playlist">La lista desde la que se abrio (CANAL+ / CANAL- se mueven por ella); null = ninguna.</param>
+    /// <param name="loadAll">Todos los canales, para CANAL+ / CANAL- cuando no hay lista o el canal no esta en ella.</param>
     public PlayerPresenter(IPlayerView view, UserPreferences prefs, EpgService epg,
         string? name, string[]? urls, string? epgId, string? resolver,
         Func<string, CancellationToken, Task<string[]>>? resolve = null, Func<DateTime>? utcNow = null,
-        MediaKind kind = MediaKind.Tv, string? logoUrl = null)
+        MediaKind kind = MediaKind.Tv, string? logoUrl = null,
+        IReadOnlyList<Channel>? playlist = null, Func<Task<IReadOnlyList<Channel>>>? loadAll = null)
     {
         _kind = kind;
+        _playlist = playlist;
+        _loadAll = loadAll;
         _logoUrl = logoUrl;
         _view = view;
         _prefs = prefs;
@@ -74,11 +90,17 @@ public sealed class PlayerPresenter
     }
 
     /// <summary>El reproductor de lo que llega en el intent.</summary>
-    public static PlayerPresenter For(IPlayerView view, IPreferenceStore store, string cacheDirectory, PlayerRequest request) =>
-        new(view, UserPreferences.For(store, request.Kind), EpgService.Shared(cacheDirectory, request.Kind),
-            request.Name, request.Urls, request.EpgId, request.Resolver, kind: request.Kind, logoUrl: request.LogoUrl);
+    public static PlayerPresenter For(IPlayerView view, IPreferenceStore store, string cacheDirectory, PlayerRequest request)
+    {
+        var prefs = UserPreferences.For(store, request.Kind);
+        return new(view, prefs, EpgService.Shared(cacheDirectory, request.Kind),
+            request.Name, request.Urls, request.EpgId, request.Resolver, kind: request.Kind, logoUrl: request.LogoUrl,
+            playlist: PlayerPlaylist.Get(request.Kind),
+            loadAll: async () => ChannelLists.AllChannels(await ChannelCatalog.For(request.Kind, cacheDirectory, prefs).LoadAsync().ConfigureAwait(false)));
+    }
 
-    public string ChannelName { get; }
+    /// <summary>El canal que se esta viendo (cambia con CANAL+ / CANAL-).</summary>
+    public string ChannelName { get; private set; }
 
     /// <summary>La radio sigue sonando al salir de la aplicacion (inicio, pantalla apagada); la tele no.</summary>
     public bool PlaysInBackground => _kind == MediaKind.Radio;
@@ -115,14 +137,19 @@ public sealed class PlayerPresenter
 
     private async Task LoadEpgAsync()
     {
-        if (string.IsNullOrWhiteSpace(_epgId))
+        var epgId = _epgId;
+        if (string.IsNullOrWhiteSpace(epgId))
             return;
 
         await _epg.LoadAsync().ConfigureAwait(false);
 
         _view.RunOnUi(() =>
         {
-            if (_epg.GetCurrentProgram(_epgId) is { } current)
+            // Si mientras tanto se ha cambiado de canal, este programa ya no toca.
+            if (epgId != _epgId)
+                return;
+
+            if (_epg.GetCurrentProgram(epgId) is { } current)
             {
                 _view.ShowProgram($"{current.TimeRange} · {current.Title}",
                     string.IsNullOrWhiteSpace(current.Description) ? null : current.Description);
@@ -130,7 +157,11 @@ public sealed class PlayerPresenter
         });
     }
 
-    /// <summary>Teclas amarillas / de favoritos en mandos de TV; true = atendida.</summary>
+    /// <summary>CANAL+ / CANAL- y avance / retroceso de pagina: cambian de canal.</summary>
+    public static bool IsChannelKey(int keyCode) =>
+        keyCode is KeyCodes.ChannelUp or KeyCodes.ChannelDown or KeyCodes.PageUp or KeyCodes.PageDown;
+
+    /// <summary>Teclas del mando: amarilla / Y (favorito) y CANAL+ / CANAL-; true = atendida.</summary>
     public bool KeyDown(int keyCode)
     {
         if (keyCode is KeyCodes.ProgYellow or KeyCodes.ButtonY)
@@ -139,7 +170,76 @@ public sealed class PlayerPresenter
             return true;
         }
 
+        if (IsChannelKey(keyCode))
+        {
+            _ = ChangeChannelAsync(keyCode is KeyCodes.ChannelUp or KeyCodes.PageUp ? 1 : -1);
+            return true;
+        }
+
         return false;
+    }
+
+    /// <summary>
+    /// Pasa al canal siguiente (+1) o anterior (-1) de la lista desde la que se abrio el
+    /// reproductor, dando la vuelta en los extremos. Si no hay lista, o el canal no esta en ella,
+    /// se usa la de todos los canales.
+    /// </summary>
+    public async Task ChangeChannelAsync(int step)
+    {
+        var list = _playlist is { } playlist && PlayerLogic.IndexOf(playlist, ChannelName) >= 0
+            ? playlist
+            : await AllChannelsAsync().ConfigureAwait(false);
+
+        if (PlayerLogic.Step(list, ChannelName, step) is not { } next)
+            return;
+
+        var done = new TaskCompletionSource();
+        _view.RunOnUi(() =>
+        {
+            SwitchTo(next);
+            done.SetResult();
+        });
+        await done.Task.ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<Channel>> AllChannelsAsync()
+    {
+        if (_loadAll is null)
+            return [];
+
+        try
+        {
+            return await (_all ??= _loadAll()).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Sin lista (ni red ni copia): se vuelve a intentar en la siguiente pulsacion.
+            _all = null;
+            return [];
+        }
+    }
+
+    /// <summary>El reproductor pasa a otro canal: titulo, favorito, guia, ultimo canal y su emision.</summary>
+    private void SwitchTo(Channel channel)
+    {
+        Stop();
+        ChannelName = channel.Name;
+        _epgId = string.IsNullOrWhiteSpace(channel.EpgId) ? null : channel.EpgId;
+        _resolver = channel.Resolver;
+        _logoUrl = string.IsNullOrWhiteSpace(channel.LogoUrl) ? null : channel.LogoUrl;
+        _streams = new StreamFailover([.. channel.StreamUrls], channel.Resolver);
+
+        _view.SetTitle(ChannelName);
+        _view.SetFavorite(_prefs.IsFavorite(ChannelName));
+        _view.ClearProgram();
+        if (_kind == MediaKind.Radio)
+            _view.ShowArtwork(_logoUrl);
+        _view.ShowChannelBanner();
+        _prefs.LastChannel = ChannelName;
+
+        _ = LoadEpgAsync();
+        if (_view.HasPlayer)
+            _ = StartAsync();
     }
 
     /// <summary>Ya hay reproductor (OnStart): a la primera direccion o a pedirla.</summary>
@@ -196,5 +296,31 @@ public sealed class PlayerPresenter
 
         _view.ShowError(null);
         _view.PlayUrl(url);
+    }
+}
+
+/// <summary>Moverse por la lista del reproductor con CANAL+ / CANAL-, sin Android.</summary>
+public static class PlayerLogic
+{
+    /// <summary>Posicion del canal con ese nombre (sin mirar mayusculas), o -1.</summary>
+    public static int IndexOf(IReadOnlyList<Channel> channels, string name) => HomeLogic.IndexOf(channels, name);
+
+    /// <summary>
+    /// El canal <paramref name="step"/> puestos mas alla del actual, dando la vuelta en los extremos;
+    /// si el actual no esta, el primero (hacia delante) o el ultimo (hacia atras). Null si la lista
+    /// esta vacia o el unico canal es el que se ve.
+    /// </summary>
+    public static Channel? Step(IReadOnlyList<Channel> channels, string current, int step)
+    {
+        var count = channels.Count;
+        if (count == 0 || step == 0)
+            return null;
+
+        var index = IndexOf(channels, current);
+        var next = index < 0
+            ? (step > 0 ? 0 : count - 1)
+            : (((index + step) % count) + count) % count;
+
+        return index == next ? null : channels[next];
     }
 }

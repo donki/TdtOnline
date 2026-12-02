@@ -249,6 +249,8 @@ public sealed class HomePresenterTests : IDisposable
         Assert.Equal("Antena 3", _prefs.LastChannel);
         Assert.Equal(Loc.Format("LastChannel", "Antena 3"), _view.LastChannel);
         Assert.Equal(["player:Antena 3"], _view.Opened);
+        // CANAL+ / CANAL- se moveran por la categoria que se estaba viendo.
+        Assert.Equal(["La 1", "Antena 3", "Cuatro"], _view.Playlists.Single().Select(c => c.Name));
     }
 
     [Fact]
@@ -264,6 +266,8 @@ public sealed class HomePresenterTests : IDisposable
         _prefs.LastChannel = "cuatro";
         presenter.PlayLastChannel();
         Assert.Equal(["player:Cuatro"], _view.Opened);
+        // Favoritos (vacio) no lo tiene: la lista del reproductor es la de todos los canales.
+        Assert.Equal(["La 1", "Antena 3", "Cuatro", "24h"], _view.Playlists.Single().Select(c => c.Name));
     }
 
     [Fact]

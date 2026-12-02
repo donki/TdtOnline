@@ -95,11 +95,15 @@ public class EpgServiceTests
     [Theory]
     [InlineData("{\"no\":\"es una lista\"}")]
     [InlineData("esto no es json")]
-    public void Parse_NonArrayOrCorruptKeepsThePreviousGuide(string bad)
+    [InlineData("[]")]
+    [InlineData("[{\"name\":\"Sin programas\",\"events\":[]}]")]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void Parse_NonArrayCorruptOrEmptyKeepsThePreviousGuide(string bad)
     {
         var epg = Parsed(Guide(("A", [Ev("Uno", Now - 1, Now + 60)])));
 
-        epg.ParseEpg(bad);
+        Assert.False(epg.ParseEpg(bad));
 
         Assert.True(epg.Has("A"));
     }
@@ -180,14 +184,18 @@ public class EpgServiceTests
     {
         using var dir = new TempDir();
         File.WriteAllText(dir.File("epg.json"), string.Empty);
-        var epg = new EpgService(dir.Path);
+        // La copia vacia no vale: se va a la red, que aqui no hay.
+        var epg = new EpgService(dir.Path, "ftp://tests.invalid/epg.json");
         var loaded = 0;
         epg.EpgLoaded += () => loaded++;
 
+        Assert.False(epg.Finished);
         await epg.LoadAsync();
 
+        // Sin guia, pero terminada: se avisa para que la parrilla deje de decir «cargando».
         Assert.False(epg.IsLoaded);
-        Assert.Equal(0, loaded);
+        Assert.True(epg.Finished);
+        Assert.Equal(1, loaded);
     }
 
     [Fact]

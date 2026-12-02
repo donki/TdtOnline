@@ -84,7 +84,7 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
             _empty.Text = text;
     }
 
-    public void OpenPlayer(Channel channel) => StartActivity(PlayerActivity.IntentFor(this, channel, _kind));
+    public void OpenPlayer(Channel channel, IReadOnlyList<Channel> playlist) => StartActivity(PlayerActivity.IntentFor(this, channel, _kind, playlist));
 
     public void SetTitle(string text) => _title.Text = text;
 

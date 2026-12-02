@@ -67,7 +67,14 @@ public sealed class FakeHomeView : IHomeView
 
     public void LeaveSearch() => Left++;
     public void HideApp() => Hidden++;
-    public void OpenPlayer(Channel channel) => Opened.Add("player:" + channel.Name);
+    public void OpenPlayer(Channel channel, IReadOnlyList<Channel> playlist)
+    {
+        Opened.Add("player:" + channel.Name);
+        Playlists.Add(playlist);
+    }
+
+    /// <summary>La lista que se le paso al reproductor en cada apertura.</summary>
+    public List<IReadOnlyList<Channel>> Playlists { get; } = [];
     public void OpenAbout() => Opened.Add("about");
     public void OpenGuide() => Opened.Add("guide");
     public void OpenRadio() => Opened.Add("radio");
@@ -91,6 +98,10 @@ public sealed class FakePlayerView : IPlayerView
     public void SetFavorite(bool isFavorite) => Favorite.Add(isFavorite);
     public void ShowMessage(string text) => Messages.Add(text);
     public void ShowProgram(string info, string? description) => Programs.Add((info, description));
+    public int ProgramsCleared { get; private set; }
+    public void ClearProgram() => ProgramsCleared++;
+    public int Banners { get; private set; }
+    public void ShowChannelBanner() => Banners++;
     public void ShowError(string? text) => Errors.Add(text);
     public void PlayUrl(string url) => Played.Add(url);
     public List<string?> Artwork { get; } = [];
@@ -114,7 +125,13 @@ public sealed class FakeGuideView : IGuideView
     }
 
     public void ShowEmpty(string? text) => Empty = text;
-    public void OpenPlayer(Channel channel) => Opened.Add(channel.Name);
+    public void OpenPlayer(Channel channel, IReadOnlyList<Channel> playlist)
+    {
+        Opened.Add(channel.Name);
+        Playlists.Add(playlist);
+    }
+
+    public List<IReadOnlyList<Channel>> Playlists { get; } = [];
     public string? Title { get; private set; }
     public void SetTitle(string text) => Title = text;
     public string? Detail { get; private set; } = "sin tocar";

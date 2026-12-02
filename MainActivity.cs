@@ -208,7 +208,7 @@ public class MainActivity : AppCompatActivity, IHomeView
 
     public void HideApp() => MoveTaskToBack(true);
 
-    public void OpenPlayer(Channel channel) => StartActivity(PlayerActivity.IntentFor(this, channel, Kind));
+    public void OpenPlayer(Channel channel, IReadOnlyList<Channel> playlist) => StartActivity(PlayerActivity.IntentFor(this, channel, Kind, playlist));
 
     public void OpenAbout() => StartActivity(new Intent(this, typeof(AboutActivity)));
 

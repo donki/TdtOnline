@@ -84,7 +84,7 @@ public sealed class NetworkTests : IDisposable
     }
 
     [Fact]
-    public async Task Epg_WithoutNetworkUsesAnOldCopyOrFails()
+    public async Task Epg_WithoutNetworkUsesAnOldCopyOrStaysUnloaded()
     {
         using var server = new LoopbackServer("caido", 500);
         var path = _dir.File("epg.json");
@@ -95,9 +95,134 @@ public sealed class NetworkTests : IDisposable
         await epg.LoadAsync();
         Assert.Equal(1, server.Requests);
         Assert.Equal("Viejo", epg.GetCurrentProgram("La1.TV")?.Title);
+        Assert.Null(epg.LastSource);
 
+        // Sin copia: no lanza (las pantallas la piden sin esperar) y la guia sigue sin cargar.
         using var empty = new TempDir();
-        await Assert.ThrowsAsync<HttpRequestException>(() => new EpgService(empty.Path, server.Url).LoadAsync());
+        var none = new EpgService(empty.Path, server.Url);
+        await none.LoadAsync();
+        Assert.False(none.IsLoaded);
+    }
+
+    // ---------- Guia: fuentes de repuesto ----------
+
+    [Fact]
+    public void Epg_TheCopyOnGitHubPagesGoesFirst()
+    {
+        Assert.Equal(["https://donki.github.io/tdt-canales/epg/TV.json", EpgService.EpgUrl], EpgService.SourcesFor(MediaKind.Tv));
+        Assert.Equal(["https://donki.github.io/tdt-canales/epg/RADIO.json", EpgService.RadioEpgUrl], EpgService.SourcesFor(MediaKind.Radio));
+        Assert.True(EpgService.ConnectTimeout <= TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData(500, "caido")]
+    [InlineData(404, "no esta")]
+    [InlineData(200, "esto no es json")]
+    [InlineData(200, "[]")]
+    [InlineData(200, "{\"name\":\"no es una lista\"}")]
+    [InlineData(200, "")]
+    public async Task Epg_IfTheFirstSourceFailsOrBringsNoGuideTheSecondIsUsed(int status, string body)
+    {
+        using var first = new LoopbackServer(body, status);
+        using var second = new LoopbackServer(Guide("Repuesto"));
+        var epg = new EpgService(_dir.Path, [first.Url, second.Url]);
+        var loaded = 0;
+        epg.EpgLoaded += () => loaded++;
+
+        await epg.LoadAsync();
+
+        Assert.Equal(1, first.Requests);
+        Assert.Equal(1, second.Requests);
+        Assert.Equal("Repuesto", epg.GetCurrentProgram("La1.TV")?.Title);
+        Assert.Equal(second.Url, epg.LastSource);
+        Assert.Equal(1, loaded);
+        // Lo que se guarda es la guia buena, no la respuesta fallida.
+        Assert.Contains("Repuesto", File.ReadAllText(_dir.File("epg.json")));
+    }
+
+    [Fact]
+    public async Task Epg_TheSecondSourceIsNotAskedWhenTheFirstAnswers()
+    {
+        using var first = new LoopbackServer(Guide("Copia"));
+        using var second = new LoopbackServer(Guide("Original"));
+        var epg = new EpgService(_dir.Path, [first.Url, second.Url]);
+
+        await epg.LoadAsync();
+
+        Assert.Equal("Copia", epg.GetCurrentProgram("La1.TV")?.Title);
+        Assert.Equal(first.Url, epg.LastSource);
+        Assert.Equal(0, second.Requests);
+    }
+
+    [Fact]
+    public async Task Epg_ASourceThatDoesNotAnswerIsAbandonedAfterTheConnectTimeout()
+    {
+        // Acepta la conexion (cola del sistema) pero no contesta nunca: como tdtchannels.com en
+        // España durante el futbol, que deja colgada la conexion.
+        var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        silent.Start();
+        try
+        {
+            var silentUrl = $"http://127.0.0.1:{((System.Net.IPEndPoint)silent.LocalEndpoint).Port}/epg/TV.json";
+            using var second = new LoopbackServer(Guide("A tiempo"));
+            var epg = new EpgService(_dir.Path, [silentUrl, second.Url], connectTimeout: TimeSpan.FromMilliseconds(300));
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await epg.LoadAsync();
+
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"Tardo {watch.Elapsed}");
+            Assert.Equal("A tiempo", epg.GetCurrentProgram("La1.TV")?.Title);
+            Assert.Equal(second.Url, epg.LastSource);
+        }
+        finally
+        {
+            silent.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task Epg_IfNoSourceAnswersTheOldCopyIsUsed()
+    {
+        using var first = new LoopbackServer("caido", 503);
+        using var second = new LoopbackServer("[]");
+        var path = _dir.File("epg.json");
+        File.WriteAllText(path, Guide("Guardada"));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-2));
+        var epg = new EpgService(_dir.Path, [first.Url, second.Url]);
+
+        await epg.LoadAsync();
+
+        Assert.Equal(1, first.Requests);
+        Assert.Equal(1, second.Requests);
+        Assert.Equal("Guardada", epg.GetCurrentProgram("La1.TV")?.Title);
+        Assert.Null(epg.LastSource);
+        // La copia vieja no se pisa con una respuesta vacia.
+        Assert.Contains("Guardada", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Epg_AForcedRefreshThatFailsKeepsTheGuideInMemory()
+    {
+        using var down = new LoopbackServer("caido", 500);
+        var epg = new EpgService(Path.Combine(_dir.Path, "sin-copia"), [down.Url]);
+        epg.ParseEpg(Guide("En memoria"));
+
+        await epg.LoadAsync(forceRefresh: true);
+
+        Assert.Equal(1, down.Requests);
+        Assert.Equal("En memoria", epg.GetCurrentProgram("La1.TV")?.Title);
+    }
+
+    [Fact]
+    public async Task Epg_CancellingStopsTheLoad()
+    {
+        using var server = new LoopbackServer(Guide("Bajado"));
+        var epg = new EpgService(_dir.Path, [server.Url]);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => epg.LoadAsync(cancellationToken: cts.Token));
+        Assert.False(epg.IsLoaded);
     }
 
     [Fact]
@@ -118,11 +243,14 @@ public sealed class NetworkTests : IDisposable
         var path = _dir.File("epg.json");
         File.WriteAllText(path, Guide("Copia"));
 
-        // Otro la tiene abierta en exclusiva: ni se lee ni se puede guardar la nueva.
+        // Otro la tiene abierta en exclusiva: ni se lee ni se puede guardar la nueva, pero la bajada se usa.
+        var epg = new EpgService(_dir.Path, server.Url);
         using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            await Assert.ThrowsAnyAsync<IOException>(() => new EpgService(_dir.Path, server.Url).LoadAsync());
+            await epg.LoadAsync();
 
         Assert.Equal(1, server.Requests);
+        Assert.Equal("Bajado", epg.GetCurrentProgram("La1.TV")?.Title);
+        Assert.Contains("Copia", File.ReadAllText(path));
     }
 
     // ---------- DMAX (Sonic) ----------
