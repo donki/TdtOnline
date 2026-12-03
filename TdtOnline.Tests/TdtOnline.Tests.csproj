@@ -42,6 +42,7 @@
     <Compile Include="..\Services\ChannelLists.cs" Link="App\Services\ChannelLists.cs" />
     <Compile Include="..\Services\EpgService.cs" Link="App\Services\EpgService.cs" />
     <Compile Include="..\Services\SonicLive.cs" Link="App\Services\SonicLive.cs" />
+    <Compile Include="..\Services\StreamUserAgent.cs" Link="App\Services\StreamUserAgent.cs" />
     <Compile Include="..\Localization\Loc.cs" Link="App\Localization\Loc.cs" />
     <Compile Include="..\Services\IPreferenceStore.cs" Link="App\Services\IPreferenceStore.cs" />
     <Compile Include="..\Services\UserPreferences.cs" Link="App\Services\UserPreferences.cs" />

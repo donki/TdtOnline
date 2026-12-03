@@ -1,5 +1,13 @@
 # Changelog — TDT Online
 
+## 2026.12.03.0 — Vuelven los 101TV y otras teles locales
+
+- **101TV Sevilla, Málaga, Granada, Cádiz, Antequera, Costa del Sol y sus canales cofrades**, y
+  también Lleida TV, TV Costa Brava, Penedès TV, RTV El Vendrell, BDN Badalona TV, RTV Cardedeu,
+  etv y tres canales colombianos, daban error al abrirlos: su servidor (cdnmedia.tv) ahora solo
+  deja ver a las teles inteligentes. El reproductor se presenta como una de ellas **solo en esos
+  servidores**; los demás canales siguen igual. Probado con 101TV Sevilla en la tablet.
+
 ## 2026.12.02.0 — La parrilla, también durante el fútbol; CANAL+ y CANAL- en el mando
 
 - **La guía ya no se queda vacía.** La guía de programación sale de TDTChannels

@@ -33,6 +33,7 @@ namespace TdtOnline;
 public sealed class PlayerActivity : AppCompatActivity, IPlayerView
 {
     private IExoPlayer? _player;
+    private AndroidX.Media3.DataSource.DefaultHttpDataSource.Factory? _http;
     private PlayerView _view = null!;
     private TextView _error = null!;
     private TextView _channelTitle = null!;
@@ -132,9 +133,9 @@ public sealed class PlayerActivity : AppCompatActivity, IPlayerView
     /// </summary>
     private IExoPlayer BuildPlayer()
     {
-        var http = new AndroidX.Media3.DataSource.DefaultHttpDataSource.Factory().SetAllowCrossProtocolRedirects(true)!;
+        _http = new AndroidX.Media3.DataSource.DefaultHttpDataSource.Factory().SetAllowCrossProtocolRedirects(true)!;
         var sources = new AndroidX.Media3.ExoPlayer.Source.DefaultMediaSourceFactory(
-            new AndroidX.Media3.DataSource.DefaultDataSource.Factory(this, http));
+            new AndroidX.Media3.DataSource.DefaultDataSource.Factory(this, _http));
         var player = new ExoPlayerBuilder(this).SetMediaSourceFactory(sources)!.Build()!;
 
         if (_presenter.PlaysInBackground)
@@ -234,6 +235,9 @@ public sealed class PlayerActivity : AppCompatActivity, IPlayerView
 
     public void PlayUrl(string url)
     {
+        // Cada canal con su nombre (cdnmedia.tv solo abre a teles inteligentes): la fabrica lo lee al
+        // crear cada conexion, asi que basta con cambiarlo antes de preparar, tambien con CANAL+/-.
+        _http!.SetUserAgent(StreamUserAgent.For(url));
         _player!.SetMediaItem(MediaItem.FromUri(url));
         _player.PlayWhenReady = true;
         _player.Prepare();
