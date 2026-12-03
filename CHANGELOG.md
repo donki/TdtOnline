@@ -1,5 +1,10 @@
 # Changelog — TDT Online
 
+## 2026.12.03.1 — Tele o radio, de un vistazo
+
+- **Cada ficha lleva arriba a la izquierda un icono pequeño** (como la estrella de favoritos, a la
+  derecha) que dice si es un canal de tele o una emisora de radio.
+
 ## 2026.12.03.0 — Vuelven los 101TV y otras teles locales
 
 - **101TV Sevilla, Málaga, Granada, Cádiz, Antequera, Costa del Sol y sus canales cofrades**, y

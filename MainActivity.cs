@@ -104,7 +104,7 @@ public class MainActivity : AppCompatActivity, IHomeView
         _channelsView = FindViewById<RecyclerView>(Resource.Id.channels)!;
         var metrics = Resources!.DisplayMetrics!;
         _channelsView.SetLayoutManager(new GridLayoutManager(this, HomeLogic.Columns(metrics.WidthPixels, metrics.Density)));
-        _channels = new ChannelAdapter(new LogoLoader(cache), _presenter, CardKey);
+        _channels = new ChannelAdapter(new LogoLoader(cache), _presenter, CardKey, Kind);
         _channelsView.SetAdapter(_channels);
 
         OnBackPressedDispatcher.AddCallback(this, new BackCallback(_presenter));
@@ -358,7 +358,7 @@ public class MainActivity : AppCompatActivity, IHomeView
         private sealed class Holder(View view) : RecyclerView.ViewHolder(view);
     }
 
-    private sealed class ChannelAdapter(LogoLoader logos, HomePresenter presenter, Func<int, Keycode, bool> onKey) : RecyclerView.Adapter
+    private sealed class ChannelAdapter(LogoLoader logos, HomePresenter presenter, Func<int, Keycode, bool> onKey, MediaKind kind) : RecyclerView.Adapter
     {
         private IReadOnlyList<Channel> _items = [];
 
@@ -374,6 +374,8 @@ public class MainActivity : AppCompatActivity, IHomeView
         {
             var view = LayoutInflater.From(parent.Context)!.Inflate(Resource.Layout.item_channel, parent, false)!;
             var holder = new Holder(view);
+            view.FindViewById<ImageView>(Resource.Id.kind_badge)!
+                .SetImageResource(kind == MediaKind.Radio ? Resource.Drawable.ic_radio : Resource.Drawable.ic_tv);
             view.SetOnKeyListener(new KeyListener((key, _) =>
                 holder.BindingAdapterPosition != RecyclerView.NoPosition && onKey(holder.BindingAdapterPosition, key)));
             view.Click += (_, _) => WithChannel(holder, presenter.Play);
