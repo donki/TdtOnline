@@ -88,6 +88,11 @@ public sealed partial class ChannelCatalog
     /// <summary>Lista completa, cuando la comprobacion de resolvedores en segundo plano ha terminado (hilo cualquiera).</summary>
     public event Action<IReadOnlyList<Category>>? Updated;
 
+    /// <summary>Los nombres de los idiomas que trae la lista (codigo ISO 639-3 → español e ingles).</summary>
+    public IReadOnlyDictionary<string, LanguageName> LanguageNames => _languageNames;
+
+    private Dictionary<string, LanguageName> _languageNames = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Listas que ni se bajaron ni tenian copia guardada en la ultima carga.</summary>
     public IReadOnlyList<string> FailedLists { get; private set; } = [];
 
@@ -96,6 +101,7 @@ public sealed partial class ChannelCatalog
     {
         var categories = new List<(string Name, List<Draft> Channels)>();
         var failed = new List<string>();
+        _languageNames = new Dictionary<string, LanguageName>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var url in _listUrls())
         {
@@ -132,7 +138,7 @@ public sealed partial class ChannelCatalog
         List<(string, List<Draft>)> parsed;
         try
         {
-            parsed = Parse(text, Kind);
+            parsed = Parse(text, Kind, _languageNames);
         }
         catch (Exception)
         {
@@ -204,9 +210,11 @@ public sealed partial class ChannelCatalog
         public string Country = string.Empty;
         public List<string> Urls = [];
         public string? Resolver;
+        public List<string> Languages = [];
     }
 
-    internal static List<(string Name, List<Draft> Channels)> Parse(string text, MediaKind kind = MediaKind.Tv)
+    /// <param name="languageNames">Si se da, se le añaden los nombres de idioma que traiga la lista (formato propio).</param>
+    internal static List<(string Name, List<Draft> Channels)> Parse(string text, MediaKind kind = MediaKind.Tv, Dictionary<string, LanguageName>? languageNames = null)
     {
         var head = text.TrimStart();
         if (head.StartsWith("#EXTM3U", StringComparison.OrdinalIgnoreCase) || head.StartsWith("#EXTINF", StringComparison.OrdinalIgnoreCase))
@@ -215,11 +223,45 @@ public sealed partial class ChannelCatalog
         using var document = JsonDocument.Parse(text);
         var root = document.RootElement;
         if (root.TryGetProperty("categories", out var categories))
+        {
+            if (languageNames is not null && root.TryGetProperty("languages", out var names) && names.ValueKind == JsonValueKind.Object)
+                ReadLanguageNames(names, languageNames);
             return ParseOwn(categories);
+        }
         if (root.TryGetProperty("countries", out var countries))
             return ParseTdtChannels(countries, kind == MediaKind.Radio ? AudioFormats : VideoFormats);
 
         throw new InvalidDataException("Formato de lista desconocido");
+    }
+
+    /// <summary>«languages»: { "cat": { "es": "Catalán", "en": "Catalan" }, … }. La primera lista que nombra un idioma manda.</summary>
+    private static void ReadLanguageNames(JsonElement names, Dictionary<string, LanguageName> into)
+    {
+        foreach (var p in names.EnumerateObject())
+        {
+            if (p.Value.ValueKind != JsonValueKind.Object)
+                continue;
+            var es = p.Value.TryGetProperty("es", out var e) ? e.GetString() : null;
+            var en = p.Value.TryGetProperty("en", out var n) ? n.GetString() : null;
+            if (es is null && en is null)
+                continue;
+            into.TryAdd(p.Name, new LanguageName(es ?? en!, en ?? es!));
+        }
+    }
+
+    /// <summary>Lista de textos de un JSON (vacia si no es una lista).</summary>
+    private static List<string> Strings(JsonElement item, string property)
+    {
+        var result = new List<string>();
+        if (item.TryGetProperty(property, out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var value in list.EnumerateArray())
+            {
+                if (value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()))
+                    result.Add(value.GetString()!);
+            }
+        }
+        return result;
     }
 
     /// <summary>El formato propio de tdt-canales: categorias con canales ya resueltos.</summary>
@@ -255,6 +297,7 @@ public sealed partial class ChannelCatalog
                         Urls = urls,
                         Category = name,
                         Country = "Spain",
+                        Languages = Strings(item, "languages"),
                     });
                 }
             }
@@ -343,7 +386,7 @@ public sealed partial class ChannelCatalog
             if (line.StartsWith("#EXTINF", StringComparison.OrdinalIgnoreCase))
             {
                 pending = null;
-                string? group = null, logo = null, epgId = null, tvgName = null;
+                string? group = null, logo = null, epgId = null, tvgName = null, language = null;
                 var attributes = ExtInfAttribute().Matches(line);
                 foreach (Match m in attributes)
                 {
@@ -353,6 +396,7 @@ public sealed partial class ChannelCatalog
                         case "tvg-logo": logo = m.Groups[2].Value; break;
                         case "tvg-id": epgId = m.Groups[2].Value; break;
                         case "tvg-name": tvgName = m.Groups[2].Value; break;
+                        case "tvg-language": language = m.Groups[2].Value; break;
                     }
                 }
 
@@ -372,6 +416,8 @@ public sealed partial class ChannelCatalog
                     EpgId = epgId,
                     Category = string.IsNullOrWhiteSpace(group) ? "M3U" : group,
                     Country = "Spain",
+                    // tvg-language trae nombres («Spanish;Catalan»): se usan tal cual.
+                    Languages = (language ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
                 };
                 continue;
             }
@@ -450,6 +496,8 @@ public sealed partial class ChannelCatalog
                     existing.LogoUrl ??= ch.LogoUrl;
                     existing.EpgId ??= ch.EpgId;
                     existing.Resolver ??= ch.Resolver;
+                    if (existing.Languages.Count == 0)
+                        existing.Languages.AddRange(ch.Languages);
                     continue;
                 }
 
@@ -483,6 +531,7 @@ public sealed partial class ChannelCatalog
                     Resolver = d.Resolver,
                     Category = d.Category,
                     Country = d.Country,
+                    Languages = d.Languages,
                 })
                 .ToList();
 

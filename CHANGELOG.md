@@ -1,5 +1,15 @@
 # Changelog — TDT Online
 
+## 2026.12.04.0 — Canales de todo el mundo y filtro por idioma
+
+- **Canales de todo el mundo**: la lista pasa de 435 a más de 7.000 canales, con canales de fuera de
+  España en categorías «Mundo · …» (Noticias, Deportes, Infantiles, Música, Cine y series…). Solo
+  entran los que se pueden ver desde España.
+- **Filtro** (botón del embudo, arriba): elige **tele o radio** y el **idioma**, con cuántos canales
+  hay en cada uno. Con un idioma elegido solo se ven sus canales (también en la búsqueda y con
+  CANAL+ y CANAL-), el botón queda marcado y el recuento lo dice: «41 canales · Catalán». El idioma
+  vale para la tele y para la radio.
+
 ## 2026.12.03.1 — Tele o radio, de un vistazo
 
 - **Cada ficha lleva arriba a la izquierda un icono pequeño** (como la estrella de favoritos, a la

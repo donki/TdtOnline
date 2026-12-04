@@ -79,6 +79,12 @@ public interface IHomeView
 
     void ShowCategories(IReadOnlyList<Category> categories);
 
+    /// <summary>El filtro: tele o radio y el idioma (<paramref name="selected"/> = el elegido en <paramref name="languages"/>).</summary>
+    void ShowFilter(MediaKind kind, IReadOnlyList<LanguageOption> languages, int selected);
+
+    /// <summary>El boton del filtro se marca si hay un idioma elegido.</summary>
+    void MarkFilter(bool active);
+
     void MarkCategory(int index);
 
     /// <summary>Pone los canales en la rejilla y la sube al principio.</summary>
@@ -130,6 +136,9 @@ public sealed class HomePresenter
     private readonly MediaKind _kind;
 
     private IReadOnlyList<Category> _raw = [];
+
+    /// <summary>Lo de <see cref="_raw"/> en el idioma del filtro (o todo si no filtra).</summary>
+    private IReadOnlyList<Category> _filtered = [];
     private List<Category> _display = [];
     private IReadOnlyList<Channel> _visible = [];
     private int _loadedListsVersion;
@@ -172,7 +181,41 @@ public sealed class HomePresenter
     {
         _raw = categories;
         Rebuild(maintainCategory: true);
-        _view.SetStatus(HomeLogic.ChannelsCountText(_raw, _kind));
+        ShowCount();
+    }
+
+    /// <summary>El idioma del filtro, si filtra en esta lista; null si no.</summary>
+    private string? ActiveLanguage =>
+        LanguageFilter.IsActive(_raw, _prefs.ChannelLanguage) ? _prefs.ChannelLanguage : null;
+
+    private void ShowCount()
+    {
+        var language = ActiveLanguage;
+        _view.SetStatus(HomeLogic.ChannelsCountText(_filtered, _kind, language is null ? null : LanguageFilter.Name(language, _catalog.LanguageNames)));
+        _view.MarkFilter(language is not null);
+    }
+
+    /// <summary>El boton del filtro: tele o radio y los idiomas que hay en esta lista.</summary>
+    public void OpenFilter()
+    {
+        var options = LanguageFilter.Options(_raw, _catalog.LanguageNames, _kind);
+        _view.ShowFilter(_kind, options, LanguageFilter.IndexOf(options, ActiveLanguage));
+    }
+
+    /// <summary>
+    /// Lo elegido en el filtro. El idioma se guarda para las dos (tele y radio); si se cambia de una a
+    /// otra, se abre la otra pantalla, que ya lo aplica.
+    /// </summary>
+    public void ChooseFilter(MediaKind kind, string? language)
+    {
+        _prefs.ChannelLanguage = language ?? string.Empty;
+        if (kind != _kind)
+        {
+            SwitchMedia();
+            return;
+        }
+        Rebuild(maintainCategory: true);
+        ShowCount();
     }
 
     /// <summary>El titulo y el buscador: «TDT Online» y «Buscar canal…» o «Radio» y «Buscar emisora…».</summary>
@@ -208,7 +251,10 @@ public sealed class HomePresenter
         }
 
         if (_raw.Count > 0)
+        {
             Rebuild(maintainCategory: true);
+            ShowCount();   // el filtro de idioma pudo cambiarse en la otra pantalla
+        }
 
         RestoreFocusToLastPlayed();
         return Task.CompletedTask;
@@ -236,8 +282,7 @@ public sealed class HomePresenter
     {
         Loc.Override = _prefs.Language;
         SetTexts();
-        if (_raw.Count > 0)
-            _view.SetStatus(HomeLogic.ChannelsCountText(_raw, _kind));
+        // El recuento, en su idioma, lo pone ResumeAsync tras rehacer la lista (o la recarga).
     }
 
     private void UpdateLastChannel() => _view.ShowLastChannel(HomeLogic.LastChannelText(_prefs.LastChannel, _kind));
@@ -260,7 +305,7 @@ public sealed class HomePresenter
         {
             _raw = await _catalog.LoadAsync(forceRefresh);
             Rebuild(maintainCategory: false);
-            _view.SetStatus(HomeLogic.ChannelsCountText(_raw, _kind));
+            ShowCount();
 
             if (HomeLogic.FailedListsText(_catalog.FailedLists) is { } failed)
                 _view.ShowMessage(failed, longDuration: true);
@@ -277,8 +322,10 @@ public sealed class HomePresenter
     {
         var currentName = SelectedCategory >= 0 && SelectedCategory < _display.Count ? _display[SelectedCategory].Name : null;
 
-        // Favoritos (siempre el primero, aunque este vacio), Todos y las categorias de las listas.
-        _display = HomeLogic.DisplayCategories(_raw, _prefs.GetFavorites());
+        // Favoritos (siempre el primero, aunque este vacio), Todos y las categorias de las listas, en el
+        // idioma del filtro (que pudo cambiarse en la otra pantalla).
+        _filtered = LanguageFilter.Apply(_raw, _prefs.ChannelLanguage);
+        _display = HomeLogic.DisplayCategories(_filtered, _prefs.GetFavorites());
         _view.ShowCategories(_display);
         ShowCategory(HomeLogic.TargetIndex(_display, maintainCategory, currentName));
     }
@@ -322,7 +369,7 @@ public sealed class HomePresenter
             return;
         }
 
-        var (matches, hint) = HomeLogic.Search(_raw, text, _kind);
+        var (matches, hint) = HomeLogic.Search(_filtered, text, _kind);
         ShowChannels(matches, hint);
     }
 
@@ -377,7 +424,7 @@ public sealed class HomePresenter
         _lastPlayed = channel;
         _prefs.LastChannel = channel.Name;
         UpdateLastChannel();
-        _view.OpenPlayer(channel, HomeLogic.Playlist(_visible, _raw, channel));
+        _view.OpenPlayer(channel, HomeLogic.Playlist(_visible, _filtered, channel));
     }
 
     /// <summary>Las teclas del mando de la pantalla; true = atendida.</summary>

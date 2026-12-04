@@ -15,8 +15,14 @@ guía de programación de varios días y reproducción en directo (la radio, tam
   (`canales.json`), una lista propia que `build.py` genera a partir de
   [TDTChannels](https://github.com/LaQuay/TDTChannels) (Apache 2.0; las emisiones **oficiales** de
   cada cadena) y del grupo «Spain» de [Free-TV/IPTV](https://github.com/Free-TV/IPTV), comprobada
-  dirección a dirección desde España. La aplicación se la baja **cada vez que arranca** (con copia
-  para cuando no hay red) y no aloja ni reemite nada: abre lo que cada cadena publica.
+  dirección a dirección desde España, y de la base de datos de
+  [iptv-org](https://github.com/iptv-org/database) (dominio público) para los **canales del resto del
+  mundo** (categorías «Mundo · …») y el **idioma de cada canal**. La aplicación se la baja **cada vez
+  que arranca** (con copia para cuando no hay red) y no aloja ni reemite nada: abre lo que cada
+  cadena publica.
+- **Filtro** (botón del embudo de la cabecera): tele o radio y el idioma de los canales, con su
+  recuento (`LanguageFilter`). El idioma se guarda y vale para las dos; con uno elegido el botón queda
+  marcado y el recuento lo dice («41 canales · Catalán»).
 - **Ajustes.** Se pueden añadir más listas (JSON de tdt-canales, JSON de TDTChannels o M3U/M3U8),
   quitarlas, volver a descargarlas ahora mismo o restaurar la lista por defecto. La primera lista
   manda en el orden de categorías; las demás añaden canales y emisiones de repuesto.

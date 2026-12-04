@@ -105,6 +105,10 @@ public static class HomeLogic
     public static string ChannelsCountText(IEnumerable<Category> raw, MediaKind kind = MediaKind.Tv) =>
         Loc.Format(Loc.For("ChannelsCount", kind), raw.Sum(c => c.Channels.Count));
 
+    /// <summary>El recuento con el idioma del filtro, si filtra: «41 canales · Catalán».</summary>
+    public static string ChannelsCountText(IEnumerable<Category> shown, MediaKind kind, string? language) =>
+        language is null ? ChannelsCountText(shown, kind) : $"{ChannelsCountText(shown, kind)} · {language}";
+
     /// <summary>Lo que se ve al abrir una categoria: sus canales y, si es Favoritos vacio, como se llena.</summary>
     public static (IReadOnlyList<Channel> Channels, string? EmptyHint) ShowCategory(IReadOnlyList<Category> display, int index, MediaKind kind = MediaKind.Tv)
     {

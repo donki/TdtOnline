@@ -48,6 +48,7 @@
     <Compile Include="..\Services\UserPreferences.cs" Link="App\Services\UserPreferences.cs" />
     <Compile Include="..\Services\ErrorLog.cs" Link="App\Services\ErrorLog.cs" />
     <Compile Include="..\Services\ScreenLogic.cs" Link="App\Services\ScreenLogic.cs" />
+    <Compile Include="..\Services\LanguageFilter.cs" Link="App\Services\LanguageFilter.cs" />
     <Compile Include="..\Services\StreamFailover.cs" Link="App\Services\StreamFailover.cs" />
     <Compile Include="..\Services\InlineIcons.cs" Link="App\Services\InlineIcons.cs" />
     <Compile Include="..\Services\HomePresenter.cs" Link="App\Services\HomePresenter.cs" />

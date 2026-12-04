@@ -53,6 +53,11 @@ public sealed class FakeHomeView : IHomeView
     }
 
     public void MarkCategory(int index) => Marked.Add(index);
+
+    public (MediaKind Kind, IReadOnlyList<LanguageOption> Languages, int Selected)? Filter { get; private set; }
+    public List<bool> FilterMarks { get; } = [];
+    public void ShowFilter(MediaKind kind, IReadOnlyList<LanguageOption> languages, int selected) => Filter = (kind, languages, selected);
+    public void MarkFilter(bool active) => FilterMarks.Add(active);
     public void ShowChannels(IReadOnlyList<Channel> channels) => Channels = channels;
     public void RefreshCards() => Refreshes++;
     public void ShowHint(string? hint) => Hint = hint;

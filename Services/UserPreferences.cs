@@ -18,6 +18,7 @@ public sealed class UserPreferences
     private const string KeyLists = "list_urls";
     private const string KeyListsVersion = "list_urls_version";
     private const string KeyRadioTip = "radio_tip_shown";
+    private const string KeyChannelLanguage = "channel_language";
 
     /// <summary>El ambito de las preferencias de la radio.</summary>
     public const string RadioScope = "radio";
@@ -48,6 +49,13 @@ public sealed class UserPreferences
 
     /// <summary>El ambito de las preferencias: vacio en la tele, <see cref="RadioScope"/> en la radio.</summary>
     public static string ScopeFor(Models.MediaKind kind) => kind == Models.MediaKind.Radio ? RadioScope : string.Empty;
+
+    /// <summary>El filtro de idioma de los canales (ISO 639-3); vacio = todos. El mismo para la tele y la radio.</summary>
+    public string ChannelLanguage
+    {
+        get => _prefs.GetString(KeyChannelLanguage, string.Empty) ?? string.Empty;
+        set => _prefs.PutString(KeyChannelLanguage, value ?? string.Empty);
+    }
 
     /// <summary>Idioma elegido en «Acerca de»; vacio = el del sistema.</summary>
     public string Language

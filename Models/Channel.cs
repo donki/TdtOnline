@@ -34,6 +34,9 @@ public sealed class Channel
     public string Category { get; init; } = string.Empty;
 
     public string Country { get; init; } = string.Empty;
+
+    /// <summary>Idiomas en los que emite (ISO 639-3: spa, cat, eng…), para el filtro; vacio si la lista no lo dice.</summary>
+    public IReadOnlyList<string> Languages { get; init; } = [];
 }
 
 /// <summary>

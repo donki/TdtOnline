@@ -5,6 +5,7 @@ using Android.Views;
 using Android.Widget;
 using AndroidX.AppCompat.App;
 using AndroidX.RecyclerView.Widget;
+using TdtOnline.Localization;
 using TdtOnline.Models;
 using TdtOnline.Services;
 
@@ -45,6 +46,7 @@ public class MainActivity : AppCompatActivity, IHomeView
     private RecyclerView _channelsView = null!;
     private TextView _title = null!;
     private TextView _status = null!;
+    private ImageButton _filterButton = null!;
     private TextView _emptyHint = null!;
     private EditText _search = null!;
     private TextView _lastChannelView = null!;
@@ -85,6 +87,8 @@ public class MainActivity : AppCompatActivity, IHomeView
         settings.Click += (_, _) => StartActivity(new Intent(this, typeof(SettingsActivity)));
         // Las listas de Ajustes son de la tele: en la radio no se enseña.
         settings.Visibility = radio ? ViewStates.Gone : ViewStates.Visible;
+        _filterButton = FindViewById<ImageButton>(Resource.Id.btn_filter)!;
+        _filterButton.Click += (_, _) => _presenter.OpenFilter();
         var switchMedia = FindViewById<ImageButton>(Resource.Id.btn_radio)!;
         switchMedia.SetImageResource(radio ? Resource.Drawable.ic_tv : Resource.Drawable.ic_radio);
         switchMedia.Click += (_, _) => _presenter.SwitchMedia();
@@ -154,6 +158,60 @@ public class MainActivity : AppCompatActivity, IHomeView
     public void ShowCategories(IReadOnlyList<Category> categories) => _categories.Submit(categories);
 
     public void MarkCategory(int index) => _categories.Select(index);
+
+    public void MarkFilter(bool active)
+    {
+        _filterButton.Selected = active;
+        _filterButton.ContentDescription = Loc.Get("FilterTitle");
+    }
+
+    /// <summary>
+    /// La ventana del filtro: tele o radio arriba y los idiomas debajo. Tocar cualquiera lo aplica y
+    /// cierra; con la cruceta, el foco empieza en lo que esta elegido.
+    /// </summary>
+    public void ShowFilter(MediaKind kind, IReadOnlyList<LanguageOption> languages, int selected)
+    {
+        var view = LayoutInflater.Inflate(Resource.Layout.dialog_filter, null)!;
+        view.FindViewById<TextView>(Resource.Id.filter_title)!.Text = Loc.Get("FilterTitle");
+        view.FindViewById<TextView>(Resource.Id.filter_kind_label)!.Text = Loc.Get("FilterWhat");
+        view.FindViewById<TextView>(Resource.Id.filter_language_label)!.Text = Loc.Get("FilterLanguage");
+        var tv = view.FindViewById<TextView>(Resource.Id.filter_tv)!;
+        var radio = view.FindViewById<TextView>(Resource.Id.filter_radio)!;
+        tv.Text = Loc.Get("Tv");
+        radio.Text = Loc.Get("Radio");
+        tv.Selected = kind == MediaKind.Tv;
+        radio.Selected = kind == MediaKind.Radio;
+        var list = view.FindViewById<ListView>(Resource.Id.filter_languages)!;
+        list.Adapter = new LanguageAdapter(this, languages);
+
+        var dialog = new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetView(view)!.Create()!;
+        var language = languages[selected].Code;
+        tv.Click += (_, _) => { dialog.Dismiss(); _presenter.ChooseFilter(MediaKind.Tv, language); };
+        radio.Click += (_, _) => { dialog.Dismiss(); _presenter.ChooseFilter(MediaKind.Radio, language); };
+        list.ItemClick += (_, e) => { dialog.Dismiss(); _presenter.ChooseFilter(kind, languages[e.Position].Code); };
+        dialog.Window?.SetBackgroundDrawableResource(Android.Resource.Color.Transparent);
+        dialog.Show();
+        list.SetItemChecked(selected, true);
+        list.SetSelection(selected);
+        list.RequestFocus();
+    }
+
+    /// <summary>Las lineas del filtro de idioma (la elegida la marca la lista: SetItemChecked).</summary>
+    private sealed class LanguageAdapter(Context context, IReadOnlyList<LanguageOption> options) : BaseAdapter<LanguageOption>
+    {
+        public override LanguageOption this[int position] => options[position];
+
+        public override int Count => options.Count;
+
+        public override long GetItemId(int position) => position;
+
+        public override View GetView(int position, View? convertView, ViewGroup? parent)
+        {
+            var view = (TextView)(convertView ?? LayoutInflater.From(context)!.Inflate(Resource.Layout.item_filter_language, parent, false)!);
+            view.Text = LanguageFilter.Line(options[position]);
+            return view;
+        }
+    }
 
     public void ShowChannels(IReadOnlyList<Channel> channels)
     {
