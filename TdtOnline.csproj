@@ -21,6 +21,9 @@
     <ApplicationVersion>2026120600</ApplicationVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <!-- Los dos bancos viven dentro de esta carpeta; ningun fichero suyo (ni el Java, jar y aar que
+         deja en obj el del dispositivo) entra en la app. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);TdtOnline.Tests\**;TdtOnline.DeviceTests\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <Import Project="..\Shared\signing.props" />
