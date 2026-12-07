@@ -136,7 +136,11 @@ public sealed class PlayerActivity : AppCompatActivity, IPlayerView
         _http = new AndroidX.Media3.DataSource.DefaultHttpDataSource.Factory().SetAllowCrossProtocolRedirects(true)!;
         var sources = new AndroidX.Media3.ExoPlayer.Source.DefaultMediaSourceFactory(
             new AndroidX.Media3.DataSource.DefaultDataSource.Factory(this, _http));
-        var player = new ExoPlayerBuilder(this).SetMediaSourceFactory(sources)!.Build()!;
+        // Los decodificadores en modo sincrono: con el asincrono (el de Android 12 en adelante) algunos
+        // moviles (Redmi A1 y Redmi 12) dejaban una excepcion de MediaCodec sin atender en un hilo del
+        // sistema y la aplicacion se cerraba sin pasar por el gestor de errores (Play, 2026.12.01.0).
+        var renderers = new DefaultRenderersFactory(this).ForceDisableMediaCodecAsynchronousQueueing()!;
+        var player = new ExoPlayerBuilder(this, renderers).SetMediaSourceFactory(sources)!.Build()!;
 
         if (_presenter.PlaysInBackground)
         {

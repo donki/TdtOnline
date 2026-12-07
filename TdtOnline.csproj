@@ -17,8 +17,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>TdtOnline</RootNamespace>
     <ApplicationId>com.socratic.tdtonline</ApplicationId>
-    <ApplicationDisplayVersion>2026.12.04.0</ApplicationDisplayVersion>
-    <ApplicationVersion>2026120400</ApplicationVersion>
+    <ApplicationDisplayVersion>2026.12.06.0</ApplicationDisplayVersion>
+    <ApplicationVersion>2026120600</ApplicationVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
   </PropertyGroup>
@@ -33,11 +33,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Las pruebas (TdtOnline.Tests, net10.0) viven dentro de esta carpeta: fuera de la app. -->
-    <Compile Remove="TdtOnline.Tests\**" />
-    <None Remove="TdtOnline.Tests\**" />
-    <Content Remove="TdtOnline.Tests\**" />
-    <EmbeddedResource Remove="TdtOnline.Tests\**" />
+    <!-- Los dos bancos (TdtOnline.Tests, net10.0, y TdtOnline.DeviceTests, en el dispositivo) viven
+         dentro de esta carpeta: fuera de la app. -->
+    <Compile Remove="TdtOnline.Tests\**;TdtOnline.DeviceTests\**" />
+    <None Remove="TdtOnline.Tests\**;TdtOnline.DeviceTests\**" />
+    <Content Remove="TdtOnline.Tests\**;TdtOnline.DeviceTests\**" />
+    <EmbeddedResource Remove="TdtOnline.Tests\**;TdtOnline.DeviceTests\**" />
+    <AndroidResource Remove="TdtOnline.DeviceTests\**" />
   </ItemGroup>
 
   <ItemGroup>

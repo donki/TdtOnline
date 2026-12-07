@@ -1,5 +1,19 @@
 # Changelog — TDT Online
 
+## 2026.12.06.0 — Menos cierres (logotipos y reproductor) y banco de pruebas en el dispositivo
+
+- **Logotipos enormes**: algunas listas traen logotipos de miles de píxeles; decodificados enteros
+  pasaban del límite de Android para pintar una imagen y la aplicación se cerraba al mostrar la
+  tarjeta (visto en dos tabletas). Ahora se decodifican reducidos a 512 px como mucho.
+- **Cierres al reproducir en algunos móviles**: el decodificador de vídeo del sistema fallaba en su
+  hilo propio (modo asíncrono de MediaCodec) y cerraba la aplicación de golpe, a veces desde el
+  propio arranque de .NET al recoger el error. El reproductor vuelve al modo síncrono, el de siempre.
+- **Banco de pruebas en el dispositivo** (`TdtOnline.DeviceTests`): 31 pruebas que abren las
+  pantallas de verdad en el emulador de Android TV, con la cruceta, las teclas del mando, el
+  reproductor, la radio, la parrilla, Ajustes y «Acerca de», contra un servidor local con datos
+  inventados. Con el banco común, la cobertura de toda la app pasa del 69,5 % al **99,3 %**
+  (2 475 de 2 492 líneas).
+
 ## 2026.12.04.0 — Canales de todo el mundo y filtro por idioma
 
 - **Canales de todo el mundo**: la lista pasa de 435 a más de 7.000 canales, con canales de fuera de

@@ -78,9 +78,15 @@ public sealed partial class ChannelCatalog
     public static ChannelCatalog ForRadio(string cacheDirectory, string listUrl = RadioListUrl, string? fallbackUrl = RadioFallbackUrl) =>
         new(cacheDirectory, MediaKind.Radio, () => [listUrl], fallbackUrl);
 
+    /// <summary>La lista de la radio que usan las pantallas; el banco del dispositivo pone la de su servidor local.</summary>
+    internal static string RadioList = RadioListUrl;
+
+    /// <summary>La lista de repuesto de la radio que usan las pantallas (null = ninguna).</summary>
+    internal static string? RadioFallback = RadioFallbackUrl;
+
     /// <summary>La lista de la tele (las de Ajustes) o la de la radio.</summary>
     public static ChannelCatalog For(MediaKind kind, string cacheDirectory, UserPreferences prefs) =>
-        kind == MediaKind.Radio ? ForRadio(cacheDirectory) : new ChannelCatalog(cacheDirectory, prefs);
+        kind == MediaKind.Radio ? ForRadio(cacheDirectory, RadioList, RadioFallback) : new ChannelCatalog(cacheDirectory, prefs);
 
     /// <summary>Television o radio.</summary>
     public MediaKind Kind { get; }

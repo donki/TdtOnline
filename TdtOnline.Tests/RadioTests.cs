@@ -473,6 +473,23 @@ public sealed class RadioTests : IDisposable
 
     // ---------- Logotipos decodificados en memoria ----------
 
+    [Theory]
+    [InlineData(64, 64, 1)]
+    [InlineData(512, 300, 1)]
+    [InlineData(513, 100, 2)]
+    [InlineData(300, 1024, 2)]
+    [InlineData(1100, 1100, 4)]
+    [InlineData(6000, 6000, 16)] // el de 144 MB que cerraba la app: queda en 375 x 375
+    [InlineData(0, 0, 1)]
+    public void LogoStore_SampleSize_NingunLadoPasaDelMaximo(int width, int height, int expected)
+    {
+        var sample = LogoStore.SampleSize(width, height);
+
+        Assert.Equal(expected, sample);
+        Assert.True(Math.Max(width, height) / sample <= LogoStore.MaxSide);
+        Assert.Equal(0, sample & (sample - 1)); // potencia de dos, como pide Android
+    }
+
     [Fact]
     public async Task LogoStore_DecodesOnceAndKeepsItInMemory()
     {

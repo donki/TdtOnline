@@ -20,6 +20,29 @@ public sealed class LogoStore
 
     public string Directory { get; }
 
+    /// <summary>
+    /// El lado mayor, en pixeles, de un logotipo decodificado: de sobra para una tarjeta, una fila de
+    /// la parrilla o la radio a pantalla completa en una tele 1080p.
+    /// </summary>
+    public const int MaxSide = 512;
+
+    /// <summary>
+    /// Cada cuantos pixeles se coge uno al decodificar (potencia de dos, como pide Android) para que el
+    /// lado mayor no pase de <paramref name="maxSide"/>.
+    /// </summary>
+    /// <remarks>
+    /// Algun logotipo de las listas es una imagen enorme: decodificado entero, un Bitmap de 144 MB que
+    /// Android se niega a pintar («Canvas: trying to draw too large bitmap») y cierra la aplicacion
+    /// (Play, 2026.12.01.0: Lenovo Tab M10 y ZTE Blade A3, cinco cierres).
+    /// </remarks>
+    public static int SampleSize(int width, int height, int maxSide = MaxSide)
+    {
+        var sample = 1;
+        while (Math.Max(width, height) / sample > maxSide)
+            sample *= 2;
+        return sample;
+    }
+
     /// <summary>El fichero de la copia de ese logotipo.</summary>
     public string PathFor(string url) => Path.Combine(Directory, Hash(url));
 

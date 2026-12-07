@@ -91,8 +91,21 @@ public sealed class EpgService
         lock (_sharedLock)
         {
             return kind == MediaKind.Radio
-                ? _sharedRadio ??= new EpgService(cacheDirectory, SourcesFor(MediaKind.Radio), "epg-radio.json")
-                : _shared ??= new EpgService(cacheDirectory, SourcesFor(MediaKind.Tv));
+                ? _sharedRadio ??= new EpgService(cacheDirectory, Sources(MediaKind.Radio), "epg-radio.json")
+                : _shared ??= new EpgService(cacheDirectory, Sources(MediaKind.Tv));
+        }
+    }
+
+    /// <summary>De donde bajan la guia las pantallas; el banco del dispositivo pone su servidor local.</summary>
+    internal static Func<MediaKind, IReadOnlyList<string>> Sources = SourcesFor;
+
+    /// <summary>Olvida las guias compartidas: la siguiente pantalla crea otra (banco del dispositivo).</summary>
+    internal static void ResetShared()
+    {
+        lock (_sharedLock)
+        {
+            _shared = null;
+            _sharedRadio = null;
         }
     }
 

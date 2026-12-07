@@ -106,20 +106,32 @@ y pasan los toques a un presentador sin Android (`HomePresenter`, `PlayerPresent
 `GuidePresenter`, `SettingsPresenter`; «Acerca de» en `AboutLogic`; lo que se le pasa al
 reproductor en `PlayerRequest`). Todo se prueba sin red externa
 ni Android: lo que sale a la red (listas, guía, logotipos y el servicio de DMAX) va contra un
-servidor local en 127.0.0.1. Estado a 2026-12-02: **284 pruebas** (todas pasan), **100 %** del
-código instrumentado salvo el constructor de Android de `UserPreferences`, y **69,2 %** sobre toda
-la app con la medida común (`Mobile/Shared/cobertura-app.py`, General §8.6: 1 594 de 2 305 líneas
-ejecutables).
-Entre ellas, las de `InlineIcons`: ningún texto, diseño ni código de la app lleva emoji
-(General §6.2). Lo que queda sin probar es solo el enlace con Android (inflar vistas, adaptadores de
-RecyclerView, foco de la cruceta, ExoPlayer, `IconText`, decodificar los logotipos, las
-SharedPreferences y los ganchos de `TdtApplication`): solo se puede medir con un banco en el
-dispositivo, que coverlet no mide. El banco tarda **≈ 1 s** (≈ 4 s con el arranque de `dotnet test`
-y la cobertura).
+servidor local en 127.0.0.1. Estado a 2026-12-06: **307 pruebas** (todas pasan), **100 %** del
+código instrumentado salvo el constructor de Android de `UserPreferences`. Entre ellas, las de
+`InlineIcons`: ningún texto, diseño ni código de la app lleva emoji (General §6.2). El banco tarda
+**≈ 1 s** (≈ 4 s con el arranque de `dotnet test` y la cobertura).
+
 ```
 dotnet test TdtOnline.Tests --collect:"XPlat Code Coverage"
 dotnet tool restore
 dotnet tool run reportgenerator -reports:"TdtOnline.Tests/TestResults/*/coverage.cobertura.xml" -targetdir:coverage -reporttypes:TextSummary
+```
+
+### En el dispositivo
+
+`TdtOnline.DeviceTests` (xUnit, `net10.0-android36.0`, paquete `com.socratic.tdtonline.devicetests`)
+enlaza el código y los recursos de la app y lo prueba en un Android de verdad (el emulador de
+Android TV, `android-x86`): un `Instrumentation` propio (`TestRunner`) pasa xUnit dentro del
+proceso, abre las pantallas y las maneja con la cruceta y las teclas del mando (Info, rojo,
+amarillo, Menú, CANAL+/-), reproduce con ExoPlayer (la radio con un audio de silencio) y lo
+comprueba todo contra un servidor local con listas, guías y logotipos inventados. 31 pruebas,
+**≈ 95 s** en el emulador. Con los dos bancos juntos (`Mobile/Shared/cobertura-app.py`, General
+§8.6) la app está en el **99,3 %** (2 475 de 2 492 líneas ejecutables; antes del banco del
+dispositivo, 69,5 %).
+
+```
+pwsh TdtOnline.DeviceTests/ejecutar-en-dispositivo.ps1 -Serial emulator-5554 [-Filtro PlayerTests]
+pwsh TdtOnline.DeviceTests/cobertura-dispositivo.ps1 -Serial emulator-5554 [-Detalle]
 ```
 
 ## Funcionalidades completadas (v2026.09.12.1)

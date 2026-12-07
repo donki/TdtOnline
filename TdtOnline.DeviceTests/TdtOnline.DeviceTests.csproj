@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Segundo banco de TDT Online (General 8.6): lo que solo se ejecuta en Android (las actividades con
+    sus vistas y adaptadores, el foco de la cruceta, ExoPlayer, IconText, LogoLoader, SharedPreferences
+    y los ganchos de TdtApplication) probado en un dispositivo o emulador de verdad, mejor el de
+    Android TV (TV_API28). Es una app de pruebas aparte (com.socratic.tdtonline.devicetests) con el
+    codigo y los recursos de la app enlazados (no copiados) y xUnit dentro, lanzado por una
+    Instrumentation propia (am instrument): con ella se abren las pantallas y se pulsan las teclas del
+    mando como lo haria el usuario. Todo va contra un servidor local dentro de la propia app: nada de
+    red externa. La cobertura la mide coverlet.console (MIT) instrumentando el ensamblado antes de
+    empaquetar el APK; ver README.md y cobertura-dispositivo.ps1.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android36.0</TargetFramework>
+    <TargetSdkVersion>36</TargetSdkVersion>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- TdtOnline: el codigo enlazado usa la clase Resource generada en ese espacio de nombres. -->
+    <RootNamespace>TdtOnline</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CS0618;CA1422;CA1416;XA4218</NoWarn>
+
+    <ApplicationTitle>TDT Online pruebas</ApplicationTitle>
+    <ApplicationId>com.socratic.tdtonline.devicetests</ApplicationId>
+    <ApplicationDisplayVersion>2026.12.06.0</ApplicationDisplayVersion>
+    <ApplicationVersion>2026120600</ApplicationVersion>
+
+    <!-- android-x86 para el emulador de Android TV (TV_API28); -p:RuntimeIdentifier=android-arm64 para un dispositivo. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">android-x86</RuntimeIdentifier>
+    <!-- El ensamblado instrumentado tiene que viajar dentro del APK (sin Fast Deployment). -->
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <AndroidLinkMode>None</AndroidLinkMode>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- xunit (Apache-2.0) y xunit.runner.utility (Apache-2.0): solo para probar, no se distribuyen con la app. -->
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.utility" Version="2.9.3" />
+    <!-- Los mismos que la app (Apache 2.0). -->
+    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer" Version="1.11.0" />
+    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Hls" Version="1.11.0" />
+    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Dash" Version="1.11.0" />
+    <PackageReference Include="Xamarin.AndroidX.Media3.UI" Version="1.11.0" />
+    <PackageReference Include="Xamarin.AndroidX.RecyclerView" Version="1.4.0.6" />
+    <PackageReference Include="Xamarin.AndroidX.AppCompat" Version="1.8.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- Codigo y recursos de la app (enlazados, no copiados): todo, TdtApplication incluida. -->
+  <ItemGroup>
+    <Compile Include="..\*.cs" Link="App\%(Filename)%(Extension)" />
+    <Compile Include="..\Models\*.cs" Link="App\Models\%(Filename)%(Extension)" />
+    <Compile Include="..\Services\*.cs" Link="App\Services\%(Filename)%(Extension)" />
+    <Compile Include="..\Localization\*.cs" Link="App\Localization\%(Filename)%(Extension)" />
+    <AndroidResource Include="..\Resources\**\*" Link="Resources\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

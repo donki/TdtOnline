@@ -45,5 +45,21 @@ public sealed class LogoLoader(string cacheDirectory)
     /// <summary>El logotipo ya decodificado (de memoria, de disco o bajado); null si no hay.</summary>
     /// <remarks>Lo usa la radio para ponerlo en el reproductor en lugar del video.</remarks>
     public Task<Bitmap?> GetAsync(string? url) =>
-        _store.GetDecodedAsync(url, bytes => BitmapFactory.DecodeByteArrayAsync(bytes, 0, bytes.Length));
+        _store.GetDecodedAsync(url, bytes => Task.Run(() => Decode(bytes)));
+
+    /// <summary>
+    /// Decodifica reducido: primero solo el tamaño y despues cogiendo uno de cada
+    /// <see cref="LogoStore.SampleSize"/> pixeles, para que ningun logotipo pase de
+    /// <see cref="LogoStore.MaxSide"/> (un logotipo enorme cerraba la aplicacion al pintarlo).
+    /// </summary>
+    internal static Bitmap? Decode(byte[] bytes)
+    {
+        using var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
+        BitmapFactory.DecodeByteArray(bytes, 0, bytes.Length, bounds);
+        if (bounds.OutWidth <= 0 || bounds.OutHeight <= 0)
+            return null;
+
+        using var options = new BitmapFactory.Options { InSampleSize = LogoStore.SampleSize(bounds.OutWidth, bounds.OutHeight) };
+        return BitmapFactory.DecodeByteArray(bytes, 0, bytes.Length, options);
+    }
 }
