@@ -1,5 +1,13 @@
 # Changelog — TDT Online
 
+## 2026.12.13.0 (2026121300)
+
+### Cambiado
+- **Código DEX reducido con R8** (aviso de Google Play del 2026-12-10: más de 10 MB de DEX sin
+  optimizar, plazo 15-2-2027): `AndroidLinkTool=r8` en Release y reglas propias en `proguard.cfg`.
+  El DEX pasa de 13,4 MB a 5,7 MB. Probada en un móvil real con Android 16 (lista de canales,
+  reproducir una tele en directo, parrilla, radio sonando y giro): sin cierres.
+
 ## 2026.12.06.0 — Menos cierres (logotipos y reproductor) y banco de pruebas en el dispositivo
 
 - **Logotipos enormes**: algunas listas traen logotipos de miles de píxeles; decodificados enteros
