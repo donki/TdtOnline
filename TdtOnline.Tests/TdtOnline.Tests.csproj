@@ -58,6 +58,14 @@
     <Compile Include="..\Services\ErrorReporter.cs" Link="App\Services\ErrorReporter.cs" />
     <Compile Include="..\Services\LogoStore.cs" Link="App\Services\LogoStore.cs" />
     <Compile Include="..\Services\PlayerRequest.cs" Link="App\Services\PlayerRequest.cs" />
+    <Compile Include="..\Services\CardPreviews.cs" Link="App\Services\CardPreviews.cs" />
+    <Compile Include="..\Services\PlayerBuffer.cs" Link="App\Services\PlayerBuffer.cs" />
+    <Compile Include="..\Services\ChannelNumbers.cs" Link="App\Services\ChannelNumbers.cs" />
+    <Compile Include="..\Services\SleepTimer.cs" Link="App\Services\SleepTimer.cs" />
+    <Compile Include="..\Services\ProgramReminders.cs" Link="App\Services\ProgramReminders.cs" />
+    <Compile Include="..\Services\DeepLink.cs" Link="App\Services\DeepLink.cs" />
+    <Compile Include="..\Services\HomeSurfaces.cs" Link="App\Services\HomeSurfaces.cs" />
+    <Compile Include="..\Services\MediaLibraryTree.cs" Link="App\Services\MediaLibraryTree.cs" />
   </ItemGroup>
 
 </Project>

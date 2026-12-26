@@ -20,6 +20,10 @@ guía de programación de varios días y reproducción en directo (la radio, tam
   mundo** (categorías «Mundo · …») y el **idioma de cada canal**. La aplicación se la baja **cada vez
   que arranca** (con copia para cuando no hay red) y no aloja ni reemite nada: abre lo que cada
   cadena publica.
+- **Emisión en los botones** (solo tele, en Ajustes): ninguno, el del canal en el que se está (de fábrica) o todos.
+  Va sin sonido y en lugar del logotipo. Con todos, el del foco va en directo y los demás se renuevan por
+  turnos con su última imagen puesta, siempre por software, sin gastar el decodificador de la tele
+  (`Platform/CardPreview.cs`, `Services/CardPreviews.cs`).
 - **Filtro** (botón del embudo de la cabecera): tele o radio y el idioma de los canales, con su
   recuento (`LanguageFilter`). El idioma se guarda y vale para las dos; con uno elegido el botón queda
   marcado y el recuento lo dice («41 canales · Catalán»).
@@ -42,8 +46,14 @@ guía de programación de varios días y reproducción en directo (la radio, tam
   generado desde la lista de radio de TDTChannels y comprobado desde España; si no baja, la de
   TDTChannels directamente). Misma pantalla que los canales (`RadioActivity` hereda de
   `MainActivity`), favoritos y última emisora aparte, guía de radio (`RADIO.json` de TDTChannels).
-  El reproductor enseña el logotipo y sigue sonando con la app en segundo plano hasta que se vuelve
-  y se pulsa atrás (sin servicio en primer plano: el reproductor vive con su actividad).
+  Suena en un servicio en primer plano (`PlaybackService`, Media3 Session): notificación, pantalla de
+  bloqueo, auriculares y **Android Auto**, con la biblioteca de favoritas y categorías (`MediaLibraryTree`).
+- **Avisos de la parrilla**: mantener pulsado un programa que aún no ha empezado pone un aviso
+  (`ProgramReminders`, `ReminderScheduler`; se reprograman al encender el dispositivo).
+- **Temporizador de apagado** (15, 30, 60 o 90 minutos), **imagen en imagen**, **búsqueda por voz**,
+  **número de canal** marcado con el mando y opción de empezar con el último canal visto.
+- **Fuera de la app**: widget de favoritos, accesos directos del icono y fila de favoritos en la
+  pantalla de inicio de Android TV (`HomeSurfaces`, `TvHomeChannel`); abren el canal con `tdtonline://play/…`.
 - **La Séptima y La 7 (Murcia).** No están: La Séptima solo emite por su web y por YouTube, y La 7
   solo en su web con una dirección protegida por token. Ninguna publica emisión abierta.
 - **Reproductor.** ExoPlayer (Media3) con HLS, DASH y, en la radio, aac/mp3/Icecast; sigue las
@@ -58,7 +68,7 @@ guía de programación de varios días y reproducción en directo (la radio, tam
 
 ## Google Play
 
-`com.socratic.tdtonline` · pista de **pruebas cerradas (`alpha`)** · dada de alta el 2026-09-13.
+`com.socratic.tdtonline` · en **producción** · dada de alta el 2026-09-13.
 
 **La clave de subida es propia de esta app**, igual que en Task Manager: Play rechazó el primer
 bundle firmado con la clave compartida (`403 APK signed with a key that is also used to sign an
@@ -74,12 +84,11 @@ dotnet publish -c Release -f net10.0-android36.0 -p:AndroidPackageFormat=aab `
   -p:AndroidSigningKeyStore="D:\sOCProjects\Mobile\Shared\socratic-tdtonline-upload.keystore" `
   -p:AndroidSigningKeyAlias=tdtonline -p:AndroidSigningStorePass=$pass -p:AndroidSigningKeyPass=$pass
 pwsh ..\Hiker\Hiker\publish_aab_to_play.ps1 -PackageName com.socratic.tdtonline -AabPath <aab> `
-  -Track alpha -Status draft -SkipStoreListing -SkipStoreIcon -AssumeYes
+  -Track production -Status completed -SkipStoreListing -SkipStoreIcon -AssumeYes
 ```
 
 La ficha (textos, icono, gráfico destacado, banner de TV y capturas de teléfono, tablet y TV)
 vive en `Mobile\GooglePlayConsole\TdtOnline\` y se sube con `python _COMUN/subir_ficha.py TdtOnline`.
-Mientras la app esté en borrador en la consola, las releases solo se pueden crear como `draft`.
 
 ## Compilar y probar
 
@@ -106,7 +115,7 @@ y pasan los toques a un presentador sin Android (`HomePresenter`, `PlayerPresent
 `GuidePresenter`, `SettingsPresenter`; «Acerca de» en `AboutLogic`; lo que se le pasa al
 reproductor en `PlayerRequest`). Todo se prueba sin red externa
 ni Android: lo que sale a la red (listas, guía, logotipos y el servicio de DMAX) va contra un
-servidor local en 127.0.0.1. Estado a 2026-12-06: **307 pruebas** (todas pasan), **100 %** del
+servidor local en 127.0.0.1. Estado a 2026-12-26: **325 pruebas** (todas pasan); cobertura del 2026-12-06: **100 %** del
 código instrumentado salvo el constructor de Android de `UserPreferences`. Entre ellas, las de
 `InlineIcons`: ningún texto, diseño ni código de la app lleva emoji (General §6.2). El banco tarda
 **≈ 1 s** (≈ 4 s con el arranque de `dotnet test` y la cobertura).
@@ -124,7 +133,7 @@ enlaza el código y los recursos de la app y lo prueba en un Android de verdad (
 Android TV, `android-x86`): un `Instrumentation` propio (`TestRunner`) pasa xUnit dentro del
 proceso, abre las pantallas y las maneja con la cruceta y las teclas del mando (Info, rojo,
 amarillo, Menú, CANAL+/-), reproduce con ExoPlayer (la radio con un audio de silencio) y lo
-comprueba todo contra un servidor local con listas, guías y logotipos inventados. 31 pruebas,
+comprueba todo contra un servidor local con listas, guías y logotipos inventados. 40 pruebas,
 **≈ 95 s** en el emulador. Con los dos bancos juntos (`Mobile/Shared/cobertura-app.py`, General
 §8.6) la app está en el **99,3 %** (2 475 de 2 492 líneas ejecutables; antes del banco del
 dispositivo, 69,5 %).
@@ -139,6 +148,7 @@ pwsh TdtOnline.DeviceTests/cobertura-dispositivo.ps1 -Serial emulator-5554 [-Det
 - Canales favoritos con pulsación larga / tecla de mando y categoría inicial dinámica «Favoritos» (con la estrella dibujada, sin emoji desde la v2026.11.16.0).
 - Guía de programación (EPG) en directo desde TDTChannels (`TV.json`), visible en tarjetas y reproductor. Desde la v2026.12.02.0 se baja de la copia de tdt-canales en GitHub Pages (`donki.github.io/tdt-canales/epg/`) y, si no contesta, de `tdtchannels.com`: en España este último deja de contestar durante los partidos de fútbol.
 - CANAL+ / CANAL- (y Av Pág / Re Pág) del mando en el reproductor: canal siguiente o anterior de la lista desde la que se abrió (v2026.12.02.0).
+- En la tele, arriba y abajo de la rueda del mando hacen lo mismo cuando no se ven los controles, para los mandos sin CANAL+ / CANAL-. Al cambiar sale unos segundos el rótulo con el número y el nombre del canal (v2026.12.26.6).
 - Persistencia de último canal visto para reanudación rápida.
 - Diálogo canónico «Acerca de» (autor Josep Solà, Socratic, licencia MIT, transparencia de emisiones abiertas).
 - Ficha oficial para Google Play redactada en `Mobile/GooglePlayConsole/TdtOnline/ficha.md`.

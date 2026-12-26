@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Una linea del filtro de idioma: «Catalán (41)»; llena de marca la elegida. -->
+<!-- Una linea del filtro de idioma: «Catalán (41)»; en claro la linea en la que se esta y con ✓ la elegida. -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/language"
     android:layout_width="match_parent"
@@ -9,5 +9,7 @@
     android:paddingEnd="18dp"
     android:gravity="center_vertical"
     android:background="@drawable/filter_row_background"
-    android:textColor="@color/text_primary"
+    android:drawableEnd="@drawable/filter_row_check"
+    android:drawableTint="@color/filter_row_text"
+    android:textColor="@color/filter_row_text"
     android:textSize="15sp" />

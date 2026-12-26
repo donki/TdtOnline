@@ -46,6 +46,7 @@
     <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Hls" Version="1.11.0" />
     <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Dash" Version="1.11.0" />
     <PackageReference Include="Xamarin.AndroidX.Media3.UI" Version="1.11.0" />
+    <PackageReference Include="Xamarin.AndroidX.Media3.Session" Version="1.11.0" />
     <PackageReference Include="Xamarin.AndroidX.RecyclerView" Version="1.4.0.6" />
     <PackageReference Include="Xamarin.AndroidX.AppCompat" Version="1.8.0" />
   </ItemGroup>
@@ -60,6 +61,10 @@
     <Compile Include="..\Models\*.cs" Link="App\Models\%(Filename)%(Extension)" />
     <Compile Include="..\Services\*.cs" Link="App\Services\%(Filename)%(Extension)" />
     <Compile Include="..\Localization\*.cs" Link="App\Localization\%(Filename)%(Extension)" />
+    <Compile Include="..\Platform\*.cs" Link="App\Platform\%(Filename)%(Extension)" />
+    <!-- El oyente de errores del reproductor, en Java (ver Platform\PlayerErrors.cs). Sin enlace: se crea por JNI. -->
+    <AndroidJavaSource Include="..\Platform\Java\PlayerErrorListener.java" Bind="false" />
+    <AndroidAsset Include="Assets\**\*" />
     <AndroidResource Include="..\Resources\**\*" Link="Resources\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

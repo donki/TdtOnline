@@ -1,4 +1,4 @@
-﻿using Android.Content.PM;
+using Android.Content.PM;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
@@ -23,6 +23,7 @@ public sealed class SettingsActivity : AppCompatActivity, ISettingsView
     private SettingsPresenter _presenter = null!;
     private LinearLayout _lists = null!;
     private EditText _newUrl = null!;
+    private AndroidX.AppCompat.Widget.SwitchCompat _startWithLast = null!;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -30,7 +31,24 @@ public sealed class SettingsActivity : AppCompatActivity, ISettingsView
         SetContentView(Resource.Layout.activity_settings);
 
         var prefs = new UserPreferences(this);
-        _presenter = new SettingsPresenter(this, new ChannelCatalog(CacheDir!.AbsolutePath, prefs), prefs);
+        _presenter = new SettingsPresenter(this, new ChannelCatalog(CacheDir!.AbsolutePath, prefs), prefs, Platform.TvHomeChannel.IsTelevision(this));
+        FindViewById<TextView>(Resource.Id.startup_title)!.Text = Loc.Get("StartupTitle");
+        FindViewById<TextView>(Resource.Id.startup_hint)!.Text = Loc.Get("StartupHint");
+        _startWithLast = FindViewById<AndroidX.AppCompat.Widget.SwitchCompat>(Resource.Id.start_with_last)!;
+        _startWithLast.Text = Loc.Get("StartWithLast");
+        _startWithLast.CheckedChange += (_, e) => _presenter.SetStartWithLast(e.IsChecked);
+        FindViewById<TextView>(Resource.Id.preview_title)!.Text = Loc.Get("PreviewTitle");
+        FindViewById<TextView>(Resource.Id.preview_hint)!.Text = Loc.Get("PreviewHint");
+        foreach (var (id, mode, text) in PreviewOptions)
+        {
+            var option = FindViewById<RadioButton>(id)!;
+            option.Text = Loc.Get(text);
+            option.CheckedChange += (_, e) =>
+            {
+                if (e.IsChecked)
+                    _presenter.SetPreview(mode);
+            };
+        }
 
         FindViewById<TextView>(Resource.Id.title)!.Text = Loc.Get("Settings");
         FindViewById<TextView>(Resource.Id.lists_title)!.Text = Loc.Get("ListsTitle");
@@ -56,7 +74,23 @@ public sealed class SettingsActivity : AppCompatActivity, ISettingsView
         close.Text = Loc.Get("Close");
         close.Click += (_, _) => Finish();
 
-        _presenter.ShowLists();
+        _presenter.Show();
+    }
+
+    public void ShowStartWithLast(bool on) => _startWithLast.Checked = on;
+
+    private static readonly (int Id, PreviewMode Mode, string Text)[] PreviewOptions =
+    [
+        (Resource.Id.preview_off, PreviewMode.Off, "PreviewOff"),
+        (Resource.Id.preview_focused, PreviewMode.Focused, "PreviewFocused"),
+        (Resource.Id.preview_all, PreviewMode.All, "PreviewAll"),
+    ];
+
+    public void ShowPreview(PreviewMode? mode)
+    {
+        FindViewById(Resource.Id.preview_card)!.Visibility = mode is null ? ViewStates.Gone : ViewStates.Visible;
+        if (mode is not null)
+            FindViewById<RadioButton>(PreviewOptions.First(o => o.Mode == mode).Id)!.Checked = true;
     }
 
     public void ShowMessage(string text) => Toast.MakeText(this, text, ToastLength.Short)?.Show();

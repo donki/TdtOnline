@@ -188,6 +188,14 @@ public sealed class MainScreenTests : IDisposable
         // Volver a todos los idiomas (la primera linea).
         OnMain(() => button.PerformClick());
         WaitFor(() => (list = FilterList()) is not null, "la ventana del filtro otra vez");
+        // Con la cruceta, la linea en la que se esta se distingue y es solo una.
+        Idle();
+        Key(Keycode.DpadUp);
+        WaitFor(() => list!.SelectedView is { Selected: true }, "la linea en la que se esta");
+        var here = OnMain(() => ((TextView)list!.SelectedView!).CurrentTextColor);
+        var others = OnMain(() => Enumerable.Range(0, list!.ChildCount).Select(i => (TextView)list.GetChildAt(i)!)
+            .Where(row => row.CurrentTextColor == here).Count());
+        Assert.Equal(1, others);
         OnMain(() => list!.PerformItemClick(list.Adapter!.GetView(0, null, list), 0, 0));
         WaitFor(() => !button.Selected, "el filtro sin marcar");
         Assert.Equal(string.Empty, Prefs().ChannelLanguage);
@@ -302,5 +310,85 @@ public sealed class MainScreenTests : IDisposable
         var main = Start<MainActivity>();
         WaitFor(() => Text(main, Resource.Id.status).Length > 0 && !Text(main, Resource.Id.status).Contains("Cargando"), "el estado final");
         Assert.Equal(0, OnMain(() => Channels(main).GetAdapter()!.ItemCount));
+    }
+
+    [Fact]
+    public void T20_EmisionEnElBoton_SoloDondeEstaElFoco()
+    {
+        var main = Open();
+        OnMain(() => Categories(main).FindViewHolderForAdapterPosition(1)!.ItemView.PerformClick());
+        Focus(Channels(main), 1);
+        var card = OnMain(() => Channels(main).FindViewHolderForAdapterPosition(1)!.ItemView);
+        var logo = card.FindViewById<ImageView>(Resource.Id.logo)!;
+        WaitFor(() => logo.Visibility == ViewStates.Invisible && Videos(card) == 1, "la emision en el boton");
+
+        // Al pasar al siguiente vuelve el logotipo.
+        Key(Keycode.DpadRight);
+        WaitFor(() => logo.Visibility == ViewStates.Visible && Videos(card) == 0, "el logotipo otra vez");
+    }
+
+    [Fact]
+    public void T21_SinLaOpcion_ElBotonSigueConElLogotipo()
+    {
+        Prefs().Preview = PreviewMode.Off;
+        var main = Open();
+        OnMain(() => Categories(main).FindViewHolderForAdapterPosition(1)!.ItemView.PerformClick());
+        Focus(Channels(main), 0);
+        Thread.Sleep(2000);
+        Assert.Equal(0, OnMain(() => Videos(Channels(main).FindViewHolderForAdapterPosition(0)!.ItemView)));
+    }
+
+    [Fact]
+    public void T22_TodosLosCanales_LosQueNoEstanEnDirecto_SeQuedanConSuImagen()
+    {
+        Prefs().Preview = PreviewMode.All;
+        var main = Open();
+        OnMain(() => Categories(main).FindViewHolderForAdapterPosition(1)!.ItemView.PerformClick());
+        Focus(Channels(main), 0);
+        var la2 = OnMain(() => Channels(main).FindViewHolderForAdapterPosition(1)!.ItemView);
+        // Sin el foco, La 2 enseña su emision; los canales sin imagen siguen con el logotipo.
+        WaitFor(() => Videos(la2) == 1 && la2.FindViewById<ImageView>(Resource.Id.logo)!.Visibility == ViewStates.Invisible, "La 2 en directo sin el foco");
+        WaitFor(() => Videos(la2) == 0 && la2.FindViewById<ImageView>(Resource.Id.still)!.Visibility == ViewStates.Visible, "La 2 con su ultima imagen");
+        Assert.Equal(ViewStates.Visible, OnMain(() => Channels(main).FindViewHolderForAdapterPosition(2)!.ItemView.FindViewById<ImageView>(Resource.Id.logo)!.Visibility));
+    }
+
+    [Fact]
+    public void T23_LlegaLaGuiaMientrasSeBaja_ElFocoSigueEnSuBoton()
+    {
+        var main = Open();
+        OnMain(() => Categories(main).FindViewHolderForAdapterPosition(1)!.ItemView.PerformClick());
+        Focus(Channels(main), 0);
+        for (var i = 0; i < 2; i++)
+        {
+            Key(Keycode.DpadDown);
+            Idle();
+            var before = OnMain(() => FocusedPosition(Channels(main)));
+            Assert.True(before > 0);
+            OnMain(main.RefreshCards);
+            Idle();
+            Thread.Sleep(300);
+            Assert.Equal(before, OnMain(() => FocusedPosition(Channels(main))));
+        }
+    }
+
+    [Fact]
+    public void T24_EntranCanalesNuevosMientrasSeBaja_ElFocoSigueEnElMismoCanal()
+    {
+        var main = Open();
+        OnMain(() => Categories(main).FindViewHolderForAdapterPosition(1)!.ItemView.PerformClick());
+        Focus(Channels(main), 7);
+        var first = new Channel { Name = "Nuevo", StreamUrls = [AudioUrl] };
+        var rest = Enumerable.Range(1, 9).Select(i => new Channel { Name = $"Autonomica {i}", StreamUrls = [AudioUrl] });
+        var name = OnMain(() => FocusedIn(Channels(main))!.FindViewById<TextView>(Resource.Id.name)!.Text!);
+        OnMain(() => main.ShowChannels([first, .. rest]));
+        var channel = name[(name.IndexOf("Auto", StringComparison.Ordinal))..];
+        WaitFor(() => FocusedIn(Channels(main))?.FindViewById<TextView>(Resource.Id.name)?.Text?.EndsWith(channel, StringComparison.Ordinal) == true, "el foco en " + channel);
+        Assert.Equal(int.Parse(channel[^1..]), OnMain(() => FocusedPosition(Channels(main))));
+    }
+
+    private static int Videos(View card)
+    {
+        var frame = (ViewGroup)card.FindViewById<ImageView>(Resource.Id.logo)!.Parent!;
+        return Enumerable.Range(0, frame.ChildCount).Count(i => frame.GetChildAt(i) is TextureView);
     }
 }

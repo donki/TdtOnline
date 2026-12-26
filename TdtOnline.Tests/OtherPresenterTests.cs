@@ -95,6 +95,24 @@ public sealed class OtherPresenterTests : IDisposable
     // ---------- Ajustes ----------
 
     [Fact]
+    public void Ajustes_LaEmisionEnLosBotones_SoloEnLaTeleYDeFabricaDondeSeEsta()
+    {
+        var view = new FakeSettingsView();
+        var catalog = ScreenData.Catalog(_dir, _prefs);
+        new SettingsPresenter(view, catalog, _prefs).Show();
+        Assert.Null(view.Preview);
+
+        var presenter = new SettingsPresenter(view, catalog, _prefs, isTelevision: true);
+        presenter.Show();
+        Assert.Equal(PreviewMode.Focused, view.Preview);
+
+        presenter.SetPreview(PreviewMode.All);
+        presenter.Show();
+        Assert.Equal(PreviewMode.All, view.Preview);
+        Assert.Equal(PreviewMode.All, _prefs.Preview);
+    }
+
+    [Fact]
     public void Settings_AddRemoveRefreshAndRestore()
     {
         var view = new FakeSettingsView();

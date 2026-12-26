@@ -1,29 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Linea del filtro de idioma: llena de marca la elegida (activated, la marca la lista); borde con el foco. -->
+<!--
+    Linea del filtro de idioma. Con la cruceta el foco lo tiene la lista entera y la linea en la que se
+    esta solo queda «selected» (nunca «focused»): va en claro, con la letra oscura. La elegida
+    (activated, la marca la lista) va llena de marca.
+-->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_activated="true" android:state_focused="true">
+    <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/primary" />
+            <solid android:color="@color/text_primary" />
             <corners android:radius="20dp" />
-            <stroke android:width="2dp" android:color="@color/on_primary" />
-        </shape>
-    </item>
-    <item android:state_activated="true">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/primary" />
-            <corners android:radius="20dp" />
-        </shape>
-    </item>
-    <item android:state_focused="true">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/card_focused" />
-            <corners android:radius="20dp" />
-            <stroke android:width="2dp" android:color="@color/primary_light" />
         </shape>
     </item>
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/card_focused" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item android:state_activated="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/primary" />
             <corners android:radius="20dp" />
         </shape>
     </item>

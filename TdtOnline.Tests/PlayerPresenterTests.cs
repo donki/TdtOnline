@@ -70,7 +70,7 @@ public sealed class PlayerPresenterTests : IDisposable
         presenter.ToggleFavorite();
         Assert.Equal([true, false, true], _view.Favorite);
 
-        Assert.False(presenter.KeyDown(KeyCodes.DpadUp));
+        Assert.False(presenter.KeyDown(KeyCodes.DpadLeft));
         Assert.Equal(3, _view.Messages.Count);
     }
 
@@ -208,6 +208,98 @@ public sealed class PlayerPresenterTests : IDisposable
         Assert.Equal(["La 1", "Cuatro", "Antena 3", "Cuatro"], _view.Played.Select(u => u["https://a/".Length..^".m3u8".Length]));
         Assert.Equal("Cuatro", _prefs.LastChannel);
     }
+
+    [Fact]
+    public async Task UpAndDown_ChangeChannel_ForRemotesWithoutChannelButtons()
+    {
+        var presenter = Zapping("La 1", Generalistas);
+
+        Assert.True(presenter.KeyDown(KeyCodes.DpadUp));
+        await ScreenData.WaitUntil(() => presenter.ChannelName == "Antena 3");
+
+        Assert.True(presenter.KeyDown(KeyCodes.DpadDown));
+        await ScreenData.WaitUntil(() => presenter.ChannelName == "La 1");
+    }
+
+    [Fact]
+    public async Task UpAndDown_WrapAroundAtBothEnds()
+    {
+        var presenter = Zapping("Cuatro", Generalistas);
+
+        Assert.True(presenter.KeyDown(KeyCodes.DpadUp));
+        await ScreenData.WaitUntil(() => presenter.ChannelName == "La 1");
+
+        Assert.True(presenter.KeyDown(KeyCodes.DpadDown));
+        await ScreenData.WaitUntil(() => presenter.ChannelName == "Cuatro");
+    }
+
+    [Fact]
+    public async Task ChangeChannel_ShowsTheNumberOfAllChannelsBeforeTheName()
+    {
+        // En la lista abierta es el segundo, pero su numero es el de «Todos», como en su tarjeta.
+        IReadOnlyList<Channel> all = [Ch("X"), Ch("La 1"), Ch("Y"), Ch("Antena 3")];
+        var presenter = Zapping("La 1", Generalistas, () => Task.FromResult(all));
+
+        await presenter.ChangeChannelAsync(1);
+        await ScreenData.WaitUntil(() => _view.Title == "4  Antena 3");
+        Assert.Equal("Antena 3", presenter.ChannelName);
+        Assert.Equal("Antena 3", _prefs.LastChannel);
+
+        // Uno que no esta en «Todos» (otro idioma): solo el nombre.
+        await presenter.ChangeChannelAsync(1);
+        Assert.Equal("Cuatro", _view.Title);
+    }
+
+    [Fact]
+    public async Task ChangeChannel_ALateNumberDoesNotReplaceTheNextChannel()
+    {
+        var all = new TaskCompletionSource<IReadOnlyList<Channel>>();
+        var presenter = Zapping("La 1", Generalistas, () => all.Task);
+
+        await presenter.ChangeChannelAsync(1);
+        Assert.Equal("Antena 3", _view.Title);   // el nombre no espera al numero
+        await presenter.ChangeChannelAsync(1);
+        all.SetResult([Ch("Antena 3"), Ch("Cuatro")]);
+
+        await ScreenData.WaitUntil(() => _view.Title == "2  Cuatro");
+        await Task.Delay(100);
+        Assert.Equal("2  Cuatro", _view.Title);
+    }
+
+    [Fact]
+    public void OkSidesVolumeAndBack_AreLeftToTheSystemAndTheControls()
+    {
+        var presenter = Zapping("La 1", Generalistas);
+
+        // OK, izquierda, derecha, volumen +, volumen -, silencio, atras, inicio.
+        foreach (var key in new[] { 23, 21, 22, 24, 25, 164, 4, 3 })
+        {
+            Assert.False(PlayerPresenter.IsChannelKey(key));
+            Assert.False(PlayerPresenter.IsZapKey(key, MediaKind.Tv, controlsVisible: false));
+            Assert.False(presenter.KeyDown(key));
+        }
+
+        Assert.Equal("La 1", presenter.ChannelName);
+        Assert.Equal(0, _view.Banners);
+    }
+
+    [Fact]
+    public void UpAndDown_OnlyInTvAndWithTheControlsHidden()
+    {
+        Assert.True(PlayerPresenter.IsZapKey(KeyCodes.DpadUp, MediaKind.Tv, controlsVisible: false));
+        Assert.True(PlayerPresenter.IsZapKey(KeyCodes.DpadDown, MediaKind.Tv, controlsVisible: false));
+        Assert.False(PlayerPresenter.IsZapKey(KeyCodes.DpadUp, MediaKind.Tv, controlsVisible: true));
+        Assert.False(PlayerPresenter.IsZapKey(KeyCodes.DpadDown, MediaKind.Radio, controlsVisible: false));
+        Assert.False(PlayerPresenter.IsZapKey(KeyCodes.DpadLeft, MediaKind.Tv, controlsVisible: false));
+    }
+
+    [Theory]
+    [InlineData(0, 24)]     // no se sabe: el minimo
+    [InlineData(96, 24)]
+    [InlineData(192, 48)]
+    [InlineData(512, 64)]
+    public void Buffer_IsAQuarterOfTheAppMemory_WithinLimits(int memoryClassMb, int expectedMb) =>
+        Assert.Equal(expectedMb * 1024 * 1024, PlayerBuffer.TargetBytes(memoryClassMb));
 
     [Fact]
     public void ChannelKeys_AreTheChannelAndPageButtons()
@@ -373,6 +465,11 @@ public sealed class PlayerPresenterTests : IDisposable
     {
         private readonly List<Action> _pending = [];
 
+        public void ShowNumberEntry(string? typed) { }
+        public void ScheduleNumberTimeout(TimeSpan after) { }
+        public void ScheduleSleep(TimeSpan? after) { }
+        public void ShowSleepStatus(string? text) { }
+        public void SleepFinished() { }
         public bool HasPlayer => false;
         public List<(string Info, string? Description)> Programs { get; } = [];
 

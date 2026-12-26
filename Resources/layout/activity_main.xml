@@ -58,6 +58,20 @@
             android:clickable="true"
             android:contentDescription="@null" />
 
+        <!-- Buscar hablando (el reconocimiento de voz del sistema); sin el, abre el buscador. -->
+        <ImageButton
+            android:id="@+id/btn_voice"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="8dp"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:background="@drawable/chip_background"
+            android:src="@drawable/ic_mic"
+            android:focusable="true"
+            android:clickable="true"
+            android:contentDescription="@null" />
+
         <!-- Radio en la tele; en la radio, la tele (vuelve a los canales). -->
         <ImageButton
             android:id="@+id/btn_radio"
@@ -198,4 +212,22 @@
         android:clipToPadding="false" />
 
 </LinearLayout>
+
+    <!-- Lo que se va marcando con las cifras del mando, arriba a la derecha como en una tele. -->
+    <TextView
+        android:id="@+id/number_entry"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="72dp"
+        android:layout_marginEnd="24dp"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:background="#CC000000"
+        android:textColor="@android:color/white"
+        android:textSize="40sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </FrameLayout>

@@ -23,6 +23,11 @@ public static class KeyCodes
     public const int ChannelDown = (int)Android.Views.Keycode.ChannelDown;
     public const int PageUp = (int)Android.Views.Keycode.PageUp;
     public const int PageDown = (int)Android.Views.Keycode.PageDown;
+    public const int Num0 = (int)Android.Views.Keycode.Num0;
+    public const int Num9 = (int)Android.Views.Keycode.Num9;
+    public const int Numpad0 = (int)Android.Views.Keycode.Numpad0;
+    public const int Numpad9 = (int)Android.Views.Keycode.Numpad9;
+    public const int Search = (int)Android.Views.Keycode.Search;
     // Solo es el numero: la version (Android 9) se mira al atender la tecla, en HomePresenter.KeyDown.
 #pragma warning disable CA1416
     public const int Refresh = (int)Android.Views.Keycode.Refresh;
@@ -41,6 +46,11 @@ public static class KeyCodes
     public const int ChannelDown = 167;
     public const int PageUp = 92;
     public const int PageDown = 93;
+    public const int Num0 = 7;
+    public const int Num9 = 16;
+    public const int Numpad0 = 144;
+    public const int Numpad9 = 153;
+    public const int Search = 84;
     public const int Refresh = 285;
 #endif
 
@@ -121,6 +131,24 @@ public interface IHomeView
 
     /// <summary>Cierra esta pantalla (la radio) y se vuelve a la tele.</summary>
     void Close();
+
+    /// <summary>Lo que se va marcando con las cifras del mando («12»); null = oculto.</summary>
+    void ShowNumberEntry(string? typed);
+
+    /// <summary>Que llame a <see cref="HomePresenter.NumberTimeout"/> pasado ese tiempo (sustituye al anterior).</summary>
+    void ScheduleNumberTimeout(TimeSpan after);
+
+    /// <summary>Abre el reconocimiento de voz del sistema; false si el dispositivo no tiene.</summary>
+    bool StartVoiceSearch();
+
+    /// <summary>Lleva el foco al buscador y abre el teclado.</summary>
+    void FocusSearch();
+
+    /// <summary>
+    /// Ha cambiado lo que se enseña fuera de la app (favoritos, ultimo canal, la lista): la fila de la
+    /// pantalla de inicio de la tele, el widget y los accesos directos.
+    /// </summary>
+    void SurfacesChanged(IReadOnlyList<Category> raw);
 }
 
 /// <summary>
@@ -145,6 +173,14 @@ public sealed class HomePresenter
 
     /// <summary>El canal que se abrio en el reproductor, para devolverle el foco al volver.</summary>
     private Channel? _lastPlayed;
+
+    /// <summary>Los canales con su numero (el de «Todos», en el idioma del filtro).</summary>
+    private IReadOnlyList<Channel> _numbered = [];
+    private Dictionary<string, int> _numbers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DigitEntry _digits = new();
+
+    /// <summary>Un canal que abrir en cuanto llegue la lista (un enlace de fuera o el ultimo al encender).</summary>
+    private string? _pendingOpen;
 
     /// <param name="prefs">Las de la tele o las de la radio (<see cref="UserPreferences.For"/>): cada una con sus favoritos.</param>
     public HomePresenter(IHomeView view, ChannelCatalog catalog, UserPreferences prefs, EpgService epg)
@@ -254,6 +290,9 @@ public sealed class HomePresenter
         {
             Rebuild(maintainCategory: true);
             ShowCount();   // el filtro de idioma pudo cambiarse en la otra pantalla
+            // Los favoritos pudieron cambiar en el reproductor: la fila de la tele, el widget y los accesos.
+            if (_kind == MediaKind.Tv)
+                _view.SurfacesChanged(_raw);
         }
 
         RestoreFocusToLastPlayed();
@@ -298,6 +337,23 @@ public sealed class HomePresenter
             Play(channel);
     }
 
+    /// <summary>
+    /// Abre ese canal: ya, si la lista esta cargada; si no, en cuanto llegue. Un nombre que no esta en
+    /// la lista no hace nada (el canal ya no existe).
+    /// </summary>
+    public void Open(string channelName)
+    {
+        if (_raw.Count == 0)
+        {
+            _pendingOpen = channelName;
+            return;
+        }
+
+        _pendingOpen = null;
+        if (HomeLogic.FindChannel(_raw, channelName) is { } channel)
+            Play(channel);
+    }
+
     public async Task LoadAsync(bool forceRefresh)
     {
         _view.SetStatus(Loc.Get(Loc.For("Loading", _kind)));
@@ -306,6 +362,10 @@ public sealed class HomePresenter
             _raw = await _catalog.LoadAsync(forceRefresh);
             Rebuild(maintainCategory: false);
             ShowCount();
+            if (_kind == MediaKind.Tv)
+                _view.SurfacesChanged(_raw);
+            if (_pendingOpen is { } pending && _raw.Count > 0)
+                Open(pending);
 
             if (HomeLogic.FailedListsText(_catalog.FailedLists) is { } failed)
                 _view.ShowMessage(failed, longDuration: true);
@@ -325,6 +385,10 @@ public sealed class HomePresenter
         // Favoritos (siempre el primero, aunque este vacio), Todos y las categorias de las listas, en el
         // idioma del filtro (que pudo cambiarse en la otra pantalla).
         _filtered = LanguageFilter.Apply(_raw, _prefs.ChannelLanguage);
+        _numbered = ChannelLists.AllChannels(_filtered);
+        _numbers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < _numbered.Count; i++)
+            _numbers.TryAdd(_numbered[i].Name, i + 1);
         _display = HomeLogic.DisplayCategories(_filtered, _prefs.GetFavorites());
         _view.ShowCategories(_display);
         ShowCategory(HomeLogic.TargetIndex(_display, maintainCategory, currentName));
@@ -408,15 +472,62 @@ public sealed class HomePresenter
     public CardKeyAction CardKey(int position, int span, int keyCode) =>
         HomeLogic.CardKey(position, span, _visible.Count, KeyCodes.Dpad(keyCode));
 
-    /// <summary>Lo que se pinta en una tarjeta ademas del nombre y el logotipo.</summary>
-    public (bool IsFavorite, string? Program) Card(Channel channel) =>
-        (_prefs.IsFavorite(channel.Name), HomeLogic.ProgramText(_epg.GetCurrentProgram(channel.EpgId)));
+    /// <summary>Lo que se pinta en una tarjeta ademas del logotipo: el nombre con su numero, el favorito y el programa.</summary>
+    public (bool IsFavorite, string? Program, string Name) Card(Channel channel) =>
+        (_prefs.IsFavorite(channel.Name), HomeLogic.ProgramText(_epg.GetCurrentProgram(channel.EpgId)),
+            HomeLogic.NumberedName(_numbers.GetValueOrDefault(channel.Name), channel.Name));
 
     public void ToggleFavorite(Channel channel)
     {
         var isFav = _prefs.ToggleFavorite(channel.Name);
         _view.ShowMessage(HomeLogic.FavoriteToggledText(channel.Name, isFav), longDuration: false);
         Rebuild(maintainCategory: true);
+        if (_kind == MediaKind.Tv)
+            _view.SurfacesChanged(_raw);
+    }
+
+    /// <summary>Una cifra del mando: con todas las cifras (o al pasar un momento) se abre ese canal.</summary>
+    public void Digit(int digit)
+    {
+        if (_numbered.Count == 0)
+            return;
+
+        if (_digits.Push(digit, _numbered.Count) is { } number)
+        {
+            OpenNumber(number);
+            return;
+        }
+
+        if (_digits.IsActive)
+        {
+            _view.ShowNumberEntry(_digits.Typed);
+            _view.ScheduleNumberTimeout(DigitEntry.Timeout);
+        }
+    }
+
+    /// <summary>Paso el momento sin mas cifras: al canal marcado.</summary>
+    public void NumberTimeout()
+    {
+        if (_digits.Finish() is { } number)
+            OpenNumber(number);
+        else
+            _view.ShowNumberEntry(null);
+    }
+
+    private void OpenNumber(int number)
+    {
+        _view.ShowNumberEntry(null);
+        if (ChannelNumbers.At(_numbered, number) is { } channel)
+            Play(channel);
+        else
+            _view.ShowMessage(Loc.Format("NoChannelNumber", number), longDuration: false);
+    }
+
+    /// <summary>El microfono (el boton de la cabecera o el del mando): voz si hay; si no, el teclado.</summary>
+    public void VoiceSearch()
+    {
+        if (!_view.StartVoiceSearch())
+            _view.FocusSearch();
     }
 
     public void Play(Channel channel)
@@ -425,6 +536,8 @@ public sealed class HomePresenter
         _prefs.LastChannel = channel.Name;
         UpdateLastChannel();
         _view.OpenPlayer(channel, HomeLogic.Playlist(_visible, _filtered, channel));
+        if (_kind == MediaKind.Tv)
+            _view.SurfacesChanged(_raw);
     }
 
     /// <summary>Las teclas del mando de la pantalla; true = atendida.</summary>
@@ -433,6 +546,19 @@ public sealed class HomePresenter
         if (keyCode == KeyCodes.Info)
         {
             _view.OpenAbout();
+            return true;
+        }
+
+        if (ChannelNumbers.DigitOf(keyCode) is var digit and >= 0 && !_view.SearchHasFocus)
+        {
+            Digit(digit);
+            return true;
+        }
+
+        // El boton de buscar del mando (o el del microfono, que llega como buscar): buscar hablando.
+        if (keyCode == KeyCodes.Search)
+        {
+            VoiceSearch();
             return true;
         }
 

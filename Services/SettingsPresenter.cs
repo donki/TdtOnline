@@ -11,6 +11,12 @@ public interface ISettingsView
     void ShowLists(IReadOnlyList<(string Url, string? Label)> lists);
 
     void ClearInput();
+
+    /// <summary>El interruptor de «al abrir, poner el ultimo canal».</summary>
+    void ShowStartWithLast(bool on);
+
+    /// <summary>Que botones enseñan la emision; null = no se ofrece (solo es de la tele).</summary>
+    void ShowPreview(PreviewMode? mode);
 }
 
 /// <summary>
@@ -23,17 +29,34 @@ public sealed class SettingsPresenter
     private readonly ISettingsView _view;
     private readonly ChannelCatalog _catalog;
     private readonly UserPreferences _prefs;
+    private readonly bool _isTelevision;
 
     /// <summary>Las listas tal como se pintaron la ultima vez.</summary>
     private IReadOnlyList<string> _shown = [];
 
-    public SettingsPresenter(ISettingsView view, ChannelCatalog catalog, UserPreferences prefs)
+    /// <param name="isTelevision">En una tele, al abrir se pone el ultimo canal mientras no se cambie; en el movil, no.</param>
+    public SettingsPresenter(ISettingsView view, ChannelCatalog catalog, UserPreferences prefs, bool isTelevision = false)
     {
+        _isTelevision = isTelevision;
         _view = view;
         _catalog = catalog;
         _prefs = prefs;
         Loc.Override = prefs.Language;
     }
+
+    /// <summary>Al abrir: el interruptor como este y las listas.</summary>
+    public void Show()
+    {
+        _view.ShowStartWithLast(_prefs.StartWithLastChannel(_isTelevision));
+        _view.ShowPreview(_isTelevision ? _prefs.Preview : null);
+        ShowLists();
+    }
+
+    /// <summary>Se toca el interruptor de «al abrir, poner el ultimo canal».</summary>
+    public void SetStartWithLast(bool on) => _prefs.SetStartWithLastChannel(on);
+
+    /// <summary>Se elige que botones enseñan la emision.</summary>
+    public void SetPreview(PreviewMode mode) => _prefs.Preview = mode;
 
     public void ShowLists()
     {

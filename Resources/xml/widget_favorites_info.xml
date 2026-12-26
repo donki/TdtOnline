@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El widget de favoritos: 4x2 de partida, se puede agrandar y encoger. Se pinta al cambiar los
+     favoritos (AppSurfaces), no cada cierto tiempo. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_favorites"
+    android:previewLayout="@layout/widget_favorites"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

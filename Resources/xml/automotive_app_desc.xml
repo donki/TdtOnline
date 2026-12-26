@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto: la aplicacion ofrece medios (la radio, con PlaybackService). -->
+<automotiveApp>
+    <uses name="media" />
+</automotiveApp>

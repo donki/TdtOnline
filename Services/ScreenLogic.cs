@@ -149,6 +149,19 @@ public static class HomeLogic
         return -1;
     }
 
+    /// <summary>El nombre de la tarjeta con su numero de canal delante («5  La Sexta»); sin numero, el nombre.</summary>
+    public static string NumberedName(int number, string name) => number > 0 ? $"{number}  {name}" : name;
+
+    /// <summary>
+    /// Que canal abrir nada mas arrancar: el de un enlace de fuera (la fila de la tele, el widget, un
+    /// acceso directo, un aviso) si lo hay; si no, al encender en frio y si asi esta en Ajustes, el
+    /// ultimo que se vio. Null = ninguno, se queda en la lista.
+    /// </summary>
+    public static string? StartupChannel(string? linkedChannel, bool coldStart, bool startWithLast, string? lastChannel) =>
+        !string.IsNullOrWhiteSpace(linkedChannel) ? linkedChannel
+        : coldStart && startWithLast && !string.IsNullOrWhiteSpace(lastChannel) ? lastChannel
+        : null;
+
     /// <summary>El programa de la tarjeta («21:00 Telediario»), o null si no hay guia (se oculta).</summary>
     public static string? ProgramText(EpgProgram? program) =>
         program is null ? null : $"{program.StartTime:HH:mm} {program.Title}";

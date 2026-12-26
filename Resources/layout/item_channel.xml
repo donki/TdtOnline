@@ -20,6 +20,16 @@
             android:scaleType="fitCenter"
             android:contentDescription="@null" />
 
+        <!-- La ultima imagen de la emision, si en Ajustes se ven todos los canales. -->
+        <ImageView
+            android:id="@+id/still"
+            android:layout_width="114dp"
+            android:layout_height="match_parent"
+            android:layout_centerInParent="true"
+            android:scaleType="fitXY"
+            android:visibility="gone"
+            android:contentDescription="@null" />
+
         <!-- Tele o radio: arriba a la izquierda, del tamaño de la estrella. -->
         <ImageView
             android:id="@+id/kind_badge"

@@ -22,6 +22,14 @@ public interface IGuideView
 
     /// <summary>El programa con el foco, debajo de la parrilla; null = oculto.</summary>
     void ShowDetail(string? text);
+
+    void ShowMessage(string text);
+
+    /// <summary>Programa (<paramref name="set"/>) o quita la alarma de un aviso; la primera vez pide permiso para avisar.</summary>
+    void ScheduleReminder(ProgramReminder reminder, bool set);
+
+    /// <summary>Vuelve a pintar los programas (la campana de los avisos).</summary>
+    void RefreshPrograms();
 }
 
 /// <summary>
@@ -37,9 +45,12 @@ public sealed class GuidePresenter
     private readonly MediaKind _kind;
 
     private IReadOnlyList<Category> _categories = [];
+    private readonly ProgramReminders? _reminders;
 
-    public GuidePresenter(IGuideView view, ChannelCatalog catalog, UserPreferences prefs, EpgService epg)
+    /// <param name="reminders">Los avisos «avisame cuando empiece»; null = sin avisos.</param>
+    public GuidePresenter(IGuideView view, ChannelCatalog catalog, UserPreferences prefs, EpgService epg, ProgramReminders? reminders = null)
     {
+        _reminders = reminders;
         _view = view;
         _catalog = catalog;
         _prefs = prefs;
@@ -95,8 +106,40 @@ public sealed class GuidePresenter
     }
 
     /// <summary>Se posa el foco en un programa: su hora, titulo y descripcion debajo de la parrilla.</summary>
-    public void Focus(Channel channel, EpgProgram program, long nowEpochSeconds) =>
-        _view.ShowDetail(GuideLogic.DetailText(channel.Name, program, nowEpochSeconds));
+    public void Focus(Channel channel, EpgProgram program, long nowEpochSeconds)
+    {
+        var detail = GuideLogic.DetailText(channel.Name, program, nowEpochSeconds);
+        // De lo que aun no ha empezado se puede pedir aviso: se dice como (o que ya esta puesto).
+        if (_reminders is not null && program.StartEpochSeconds > nowEpochSeconds)
+            detail += "\n" + Loc.Get(HasReminder(channel, program) ? "ReminderOn" : "ReminderHint");
+        _view.ShowDetail(detail);
+    }
+
+    /// <summary>Si ese programa tiene aviso (para pintar la campana).</summary>
+    public bool HasReminder(Channel channel, EpgProgram program) =>
+        _reminders?.Has(_kind, channel.Name, program.StartEpochSeconds) == true;
+
+    /// <summary>
+    /// Pulsacion larga (o OK mantenido en el mando) en un programa: pone o quita el aviso. De lo que
+    /// ya ha empezado no se puede: se dice.
+    /// </summary>
+    public void ToggleReminder(Channel channel, EpgProgram program)
+    {
+        if (_reminders is null)
+            return;
+
+        var reminder = new ProgramReminder(_kind, channel.Name, program.Title, program.StartEpochSeconds);
+        if (!_reminders.Has(_kind, channel.Name, program.StartEpochSeconds) && !_reminders.CanRemind(program))
+        {
+            _view.ShowMessage(Loc.Get("ReminderPast"));
+            return;
+        }
+
+        var set = _reminders.Toggle(reminder);
+        _view.ScheduleReminder(reminder, set);
+        _view.ShowMessage(ProgramReminders.ToggledText(reminder, set));
+        _view.RefreshPrograms();
+    }
 
     /// <summary>El foco esta en un canal, no en un programa: el detalle se oculta.</summary>
     public void ClearFocus() => _view.ShowDetail(null);

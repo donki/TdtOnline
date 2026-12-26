@@ -1,10 +1,11 @@
-﻿using Android.Content.PM;
+using Android.Content.PM;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
 using AndroidX.AppCompat.App;
 using AndroidX.RecyclerView.Widget;
 using TdtOnline.Models;
+using TdtOnline.Platform;
 using TdtOnline.Services;
 
 namespace TdtOnline;
@@ -47,7 +48,7 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
         _kind = Intent?.GetBooleanExtra(ExtraRadio, false) == true ? MediaKind.Radio : MediaKind.Tv;
         var prefs = new UserPreferences(this, _kind);
         var epg = EpgService.Shared(cache, _kind);
-        _presenter = new GuidePresenter(this, ChannelCatalog.For(_kind, cache, prefs), prefs, epg);
+        _presenter = new GuidePresenter(this, ChannelCatalog.For(_kind, cache, prefs), prefs, epg, ReminderScheduler.Store(this));
 
         _title = FindViewById<TextView>(Resource.Id.title)!;
         _clock = FindViewById<TextView>(Resource.Id.clock)!;
@@ -94,6 +95,34 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
         if (text is not null)
             _detail.Text = text;
     }
+
+    public void ShowMessage(string text) => Toast.MakeText(this, text, ToastLength.Short)?.Show();
+
+    public void ScheduleReminder(ProgramReminder reminder, bool set)
+    {
+        if (!set)
+        {
+            ReminderScheduler.Cancel(this, reminder);
+            return;
+        }
+
+        ReminderScheduler.Schedule(this, reminder);
+        // Desde Android 13 hay que pedir permiso para avisar: se pide aqui, al poner el primero, nunca al arrancar.
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu
+            && CheckSelfPermission(Android.Manifest.Permission.PostNotifications) != Permission.Granted)
+        {
+            RequestPermissions([Android.Manifest.Permission.PostNotifications], 1);
+        }
+    }
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, [Android.Runtime.GeneratedEnum] Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (grantResults.Length > 0 && grantResults[0] != Permission.Granted)
+            ShowMessage(Localization.Loc.Get("ReminderNoPermission"));
+    }
+
+    public void RefreshPrograms() => _adapter.NotifyDataSetChanged();
 
     // =====================================================================
     //  Adaptadores
@@ -143,7 +172,9 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
                 holder.BindingAdapterPosition != RecyclerView.NoPosition ? _items[holder.BindingAdapterPosition] : null;
             holder.Programs.SetAdapter(new ProgramAdapter(
                 () => { if (RowChannel() is { } ch) presenter.Play(ch); },
-                p => { if (RowChannel() is { } ch) presenter.Focus(ch, p, DateTimeOffset.UtcNow.ToUnixTimeSeconds()); }));
+                p => { if (RowChannel() is { } ch) presenter.Focus(ch, p, DateTimeOffset.UtcNow.ToUnixTimeSeconds()); },
+                p => { if (RowChannel() is { } ch) presenter.ToggleReminder(ch, p); },
+                p => RowChannel() is { } ch && presenter.HasReminder(ch, p)));
             holder.Channel.Click += (_, _) =>
             {
                 if (RowChannel() is { } ch)
@@ -184,7 +215,7 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
         }
     }
 
-    private sealed class ProgramAdapter(Action onPlay, Action<EpgProgram> onFocus) : RecyclerView.Adapter
+    private sealed class ProgramAdapter(Action onPlay, Action<EpgProgram> onFocus, Action<EpgProgram> onRemind, Func<EpgProgram, bool> hasReminder) : RecyclerView.Adapter
     {
         private IReadOnlyList<EpgProgram> _items = [];
 
@@ -202,6 +233,16 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
             FitToFontScale(view, width: true);
             var holder = new Holder(view);
             view.Click += (_, _) => onPlay();
+            // Pulsacion larga (OK mantenido en el mando): avisar cuando empiece. Despues, el detalle al dia.
+            view.LongClick += (_, _) =>
+            {
+                var position = holder.BindingAdapterPosition;
+                if (position == RecyclerView.NoPosition || position >= _items.Count)
+                    return;
+                onRemind(_items[position]);
+                if (view.HasFocus)
+                    onFocus(_items[position]);
+            };
             // Con el foco (la cruceta en la tele) se lee debajo la hora, el titulo y la descripcion.
             view.FocusChange += (_, args) =>
             {
@@ -219,6 +260,7 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
             var (time, current, progress) = GuideLogic.ProgramCell(p, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             h.Time.Text = time;
             h.Title.Text = p.Title;
+            h.Bell.Visibility = hasReminder(p) ? ViewStates.Visible : ViewStates.Gone;
             h.Progress.Visibility = current ? ViewStates.Visible : ViewStates.Gone;
             if (current)
                 h.Progress.Progress = progress;
@@ -231,7 +273,10 @@ public sealed class GuideActivity : AppCompatActivity, IGuideView
                 Time = view.FindViewById<TextView>(Resource.Id.time)!;
                 Title = view.FindViewById<TextView>(Resource.Id.program_title)!;
                 Progress = view.FindViewById<ProgressBar>(Resource.Id.progress)!;
+                Bell = view.FindViewById<ImageView>(Resource.Id.reminder_bell)!;
             }
+
+            public ImageView Bell { get; }
 
             public TextView Time { get; }
             public TextView Title { get; }

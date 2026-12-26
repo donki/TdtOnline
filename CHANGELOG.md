@@ -1,5 +1,43 @@
 # Changelog — TDT Online
 
+## 2026.12.26.6 (2026122606)
+
+### Corregido
+- **El foco saltaba a los botones de arriba** al bajar por la lista con el mando, cuando llegaba la guía o entraban
+  canales nuevos. Ahora sigue en el mismo canal.
+- **Filtro por idioma**: con el mando no se veía en qué línea se estaba. Ahora esa línea va en claro con la letra
+  oscura, y el idioma elegido lleva una marca ✓.
+- **La aplicación se cerraba tras un rato viendo la tele** (Play Console: 3,43 % de cierres y 0,57 % de
+  «no responde», la mayoría en teles, Chromecast y proyectores). El aviso de errores del reproductor estaba en C# y
+  .NET recibía con él todos los avisos de ExoPlayer: en cada refresco de la lista del canal quedaba en
+  memoria una copia entera de ella. Medido con el canal 24h en el emulador de Android TV: antes la
+  memoria de Java pasaba de 14 a 34 MB en 4 minutos; ahora se queda en 11,6 MB. El oyente es ahora
+  `Platform/Java/PlayerErrorListener.java`, que solo avisa de los errores.
+- El vídeo que se guarda por adelantado tiene un tope según la memoria del dispositivo (24 a 64 MB; antes,
+  hasta unos 144 MB).
+
+### Añadido
+- **La emisión en los botones de los canales** (Ajustes, solo en la tele), sin sonido y en lugar del logotipo: en
+  ninguno, en el que se está (de fábrica) o en todos. Con todos, el del foco va en directo y los demás se renuevan
+  por turnos con su última imagen puesta.
+- **▲ y ▼ cambian de canal** cuando no se ven los controles, para los mandos sin CANAL+ ni CANAL-. OK,
+  ◄ y ► enseñan los controles. Al cambiar sale solo el rótulo del canal, sin los controles.
+- **El rótulo lleva el número del canal** al cambiar en la tele, el mismo que en su tarjeta. Se queda sus 4 segundos
+  aunque los controles estén acabando de irse.
+- **Radio en segundo plano**: suena en un servicio con notificación, pantalla de bloqueo, botones de los
+  auriculares y **Android Auto** (favoritas y categorías).
+- **Avisos de la parrilla**: manteniendo pulsado un programa que aún no ha empezado, avisa cuando empiece.
+- **Temporizador de apagado**: 15, 30, 60 o 90 minutos, en la tele y en la radio.
+- **Imagen en imagen**, **búsqueda por voz** y elección de audio y subtítulos cuando la emisión los trae.
+- **Número de canal** con las cifras del mando, el mismo que sale en su tarjeta.
+- **Widget de favoritos**, accesos directos en el icono y fila de favoritos en la pantalla de inicio de Android TV.
+- Opción de **empezar con el último canal visto**, como una tele al encenderla.
+
+### English
+- Live preview on the channel buttons (off, the one you are on, or all), ▲/▼ to change channel, radio in the
+  background with Android Auto, programme reminders, sleep timer, picture in picture, voice search, channel
+  numbers, favourites widget. Fixed: crashes after watching for a while, and focus jumping to the top buttons.
+
 ## 2026.12.13.0 (2026121300)
 
 ### Cambiado

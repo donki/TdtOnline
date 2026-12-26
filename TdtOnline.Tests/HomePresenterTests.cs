@@ -230,7 +230,7 @@ public sealed class HomePresenterTests : IDisposable
         var presenter = await Started();
         var all = presenter.DisplayCategories[1].Channels;
 
-        var (_, la1) = presenter.Card(all.Single(c => c.Name == "La 1"));
+        var (_, la1, _) = presenter.Card(all.Single(c => c.Name == "La 1"));
         Assert.Equal(HomeLogic.ProgramText(new EpgProgram("Telediario", "", ScreenData.Now - 600, 0)), la1);
         Assert.EndsWith(" Telediario", la1);
         Assert.Null(presenter.Card(all.Single(c => c.Name == "Cuatro")).Program);

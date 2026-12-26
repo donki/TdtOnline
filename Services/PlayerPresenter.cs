@@ -33,6 +33,21 @@ public interface IPlayerView
 
     /// <summary>La radio: el logotipo de la emisora en vez del video.</summary>
     void ShowArtwork(string? logoUrl);
+
+    /// <summary>Lo que se va marcando con las cifras del mando («12»); null = oculto.</summary>
+    void ShowNumberEntry(string? typed);
+
+    /// <summary>Que llame a <see cref="PlayerPresenter.NumberTimeout"/> pasado ese tiempo (sustituye al anterior).</summary>
+    void ScheduleNumberTimeout(TimeSpan after);
+
+    /// <summary>Que llame a <see cref="PlayerPresenter.CheckSleep"/> pasado ese tiempo; null = quitar lo programado.</summary>
+    void ScheduleSleep(TimeSpan? after);
+
+    /// <summary>«Se apaga en 28 min» junto al nombre del canal; null = oculto.</summary>
+    void ShowSleepStatus(string? text);
+
+    /// <summary>Se acabo el temporizador: parar y cerrar el reproductor.</summary>
+    void SleepFinished();
 }
 
 /// <summary>
@@ -65,6 +80,8 @@ public sealed class PlayerPresenter
     private readonly Func<Task<IReadOnlyList<Channel>>>? _loadAll;
     private Task<IReadOnlyList<Channel>>? _all;
 
+    private readonly DigitEntry _digits = new();
+
     /// <param name="kind">En la radio se enseña el logotipo y sigue sonando con la app en segundo plano.</param>
     /// <param name="playlist">La lista desde la que se abrio (CANAL+ / CANAL- se mueven por ella); null = ninguna.</param>
     /// <param name="loadAll">Todos los canales, para CANAL+ / CANAL- cuando no hay lista o el canal no esta en ella.</param>
@@ -72,7 +89,8 @@ public sealed class PlayerPresenter
         string? name, string[]? urls, string? epgId, string? resolver,
         Func<string, CancellationToken, Task<string[]>>? resolve = null, Func<DateTime>? utcNow = null,
         MediaKind kind = MediaKind.Tv, string? logoUrl = null,
-        IReadOnlyList<Channel>? playlist = null, Func<Task<IReadOnlyList<Channel>>>? loadAll = null)
+        IReadOnlyList<Channel>? playlist = null, Func<Task<IReadOnlyList<Channel>>>? loadAll = null,
+        SleepTimer? sleep = null)
     {
         _kind = kind;
         _playlist = playlist;
@@ -87,16 +105,25 @@ public sealed class PlayerPresenter
         _epgId = epgId;
         _resolver = resolver;
         _streams = new StreamFailover(urls ?? [], resolver);
+        // La radio pasa el suyo: dura lo que el servicio, aunque se cambie de emisora desde el coche.
+        Sleep = sleep ?? new SleepTimer(_utcNow);
     }
 
+    /// <summary>El temporizador para apagar (15, 30, 60 o 90 minutos).</summary>
+    public SleepTimer Sleep { get; }
+
+    /// <summary>La radio o la tele.</summary>
+    public MediaKind Kind => _kind;
+
     /// <summary>El reproductor de lo que llega en el intent.</summary>
-    public static PlayerPresenter For(IPlayerView view, IPreferenceStore store, string cacheDirectory, PlayerRequest request)
+    public static PlayerPresenter For(IPlayerView view, IPreferenceStore store, string cacheDirectory, PlayerRequest request,
+        IReadOnlyList<Channel>? playlist = null, SleepTimer? sleep = null)
     {
         var prefs = UserPreferences.For(store, request.Kind);
         return new(view, prefs, EpgService.Shared(cacheDirectory, request.Kind),
             request.Name, request.Urls, request.EpgId, request.Resolver, kind: request.Kind, logoUrl: request.LogoUrl,
-            playlist: PlayerPlaylist.Get(request.Kind),
-            loadAll: async () => ChannelLists.AllChannels(await ChannelCatalog.For(request.Kind, cacheDirectory, prefs).LoadAsync().ConfigureAwait(false)));
+            playlist: playlist ?? PlayerPlaylist.Get(request.Kind), sleep: sleep,
+            loadAll: async () => ChannelNumbers.Numbered(await ChannelCatalog.For(request.Kind, cacheDirectory, prefs).LoadAsync().ConfigureAwait(false), prefs.ChannelLanguage));
     }
 
     /// <summary>El canal que se esta viendo (cambia con CANAL+ / CANAL-).</summary>
@@ -161,7 +188,18 @@ public sealed class PlayerPresenter
     public static bool IsChannelKey(int keyCode) =>
         keyCode is KeyCodes.ChannelUp or KeyCodes.ChannelDown or KeyCodes.PageUp or KeyCodes.PageDown;
 
-    /// <summary>Teclas del mando: amarilla / Y (favorito) y CANAL+ / CANAL-; true = atendida.</summary>
+    /// <summary>
+    /// Arriba y abajo de la cruceta cambian de canal en la tele mientras no se ven los controles:
+    /// muchos mandos (los de las cajas y sticks de Android TV) no tienen CANAL+ / CANAL- ni cifras. Con los
+    /// controles a la vista, la cruceta sirve para moverse por ellos; en la radio se ven siempre.
+    /// </summary>
+    public static bool IsZapKey(int keyCode, MediaKind kind, bool controlsVisible) =>
+        kind == MediaKind.Tv && !controlsVisible && keyCode is (KeyCodes.DpadUp or KeyCodes.DpadDown);
+
+    /// <summary>
+    /// Teclas del mando: amarilla / Y (favorito), CANAL+ / CANAL- y, en la tele, arriba y abajo (la
+    /// pantalla solo las manda aqui sin controles a la vista); true = atendida.
+    /// </summary>
     public bool KeyDown(int keyCode)
     {
         if (keyCode is KeyCodes.ProgYellow or KeyCodes.ButtonY)
@@ -170,13 +208,94 @@ public sealed class PlayerPresenter
             return true;
         }
 
-        if (IsChannelKey(keyCode))
+        if (IsChannelKey(keyCode) || IsZapKey(keyCode, _kind, controlsVisible: false))
         {
-            _ = ChangeChannelAsync(keyCode is KeyCodes.ChannelUp or KeyCodes.PageUp ? 1 : -1);
+            _ = ChangeChannelAsync(keyCode is KeyCodes.ChannelUp or KeyCodes.PageUp or KeyCodes.DpadUp ? 1 : -1);
+            return true;
+        }
+
+        if (ChannelNumbers.DigitOf(keyCode) is var digit and >= 0)
+        {
+            _ = DigitAsync(digit);
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Una cifra del mando: se va enseñando lo marcado y, con todas las cifras (o al pasar un momento
+    /// sin mas), se pasa a ese canal de «Todos». Un numero que no existe no cambia nada.
+    /// </summary>
+    public async Task DigitAsync(int digit)
+    {
+        var list = await AllChannelsAsync().ConfigureAwait(false);
+        var done = new TaskCompletionSource();
+        _view.RunOnUi(() =>
+        {
+            var number = _digits.Push(digit, list.Count);
+            if (number is { } complete)
+                GoToNumber(list, complete);
+            else if (_digits.IsActive)
+            {
+                _view.ShowNumberEntry(_digits.Typed);
+                _view.ScheduleNumberTimeout(DigitEntry.Timeout);
+            }
+
+            done.SetResult();
+        });
+        await done.Task.ConfigureAwait(false);
+    }
+
+    /// <summary>Paso el momento sin mas cifras: al canal marcado (hilo de la interfaz).</summary>
+    public void NumberTimeout()
+    {
+        if (_digits.Finish() is { } number && _all is { IsCompletedSuccessfully: true } all)
+            GoToNumber(all.Result, number);
+        else
+            _view.ShowNumberEntry(null);
+    }
+
+    private void GoToNumber(IReadOnlyList<Channel> list, int number)
+    {
+        _view.ShowNumberEntry(null);
+        if (ChannelNumbers.At(list, number) is { } channel && !string.Equals(channel.Name, ChannelName, StringComparison.OrdinalIgnoreCase))
+            SwitchTo(channel);
+        else if (ChannelNumbers.At(list, number) is null)
+            _view.ShowMessage(Loc.Format("NoChannelNumber", number));
+    }
+
+    /// <summary>Pone el temporizador (0 = quitarlo) y lo dice junto al nombre del canal.</summary>
+    public void SetSleep(int minutes)
+    {
+        Sleep.Set(minutes);
+        _view.ScheduleSleep(Sleep.Remaining);
+        _view.ShowSleepStatus(Sleep.StatusText());
+        _view.ShowMessage(minutes == 0 ? Loc.Get("SleepCancelled") : Loc.Format("SleepSet", minutes));
+    }
+
+    /// <summary>
+    /// Toca mirar el temporizador: si se ha acabado, se para; si no (el aviso llego antes), se
+    /// vuelve a programar lo que falta y se pone al dia el texto.
+    /// </summary>
+    public void CheckSleep()
+    {
+        if (!Sleep.IsSet)
+            return;
+
+        if (Sleep.IsDue)
+        {
+            Sleep.Cancel();
+            _view.ScheduleSleep(null);
+            _view.ShowSleepStatus(null);
+            _view.SleepFinished();
+            return;
+        }
+
+        // Un aviso por minuto basta para el texto y para no pasarse de la hora.
+        var left = Sleep.Remaining!.Value;
+        _view.ScheduleSleep(left < TimeSpan.FromMinutes(1) ? left : TimeSpan.FromMinutes(1));
+        _view.ShowSleepStatus(Sleep.StatusText());
     }
 
     /// <summary>
@@ -220,7 +339,7 @@ public sealed class PlayerPresenter
     }
 
     /// <summary>El reproductor pasa a otro canal: titulo, favorito, guia, ultimo canal y su emision.</summary>
-    private void SwitchTo(Channel channel)
+    public void SwitchTo(Channel channel)
     {
         Stop();
         ChannelName = channel.Name;
@@ -235,11 +354,32 @@ public sealed class PlayerPresenter
         if (_kind == MediaKind.Radio)
             _view.ShowArtwork(_logoUrl);
         _view.ShowChannelBanner();
+        _ = ShowNumberAsync(channel);
         _prefs.LastChannel = ChannelName;
 
         _ = LoadEpgAsync();
         if (_view.HasPlayer)
             _ = StartAsync();
+    }
+
+    /// <summary>
+    /// El numero del canal delante del nombre, en la tele: el mismo de su tarjeta y del que se marca con
+    /// las cifras. Si la lista entera aun no esta cargada, el nombre sale ya y el numero en cuanto llega.
+    /// </summary>
+    private async Task ShowNumberAsync(Channel channel)
+    {
+        if (_kind != MediaKind.Tv || _loadAll is null)
+            return;
+
+        // La primera vez hay que leer la lista: fuera del hilo de la interfaz, para no frenar el cambio.
+        var all = _all is { IsCompletedSuccessfully: true } loaded ? loaded.Result : await Task.Run(AllChannelsAsync).ConfigureAwait(false);
+        var title = HomeLogic.NumberedName(ChannelNumbers.NumberOf(all, channel.Name), channel.Name);
+        _view.RunOnUi(() =>
+        {
+            // Si mientras tanto se ha cambiado de canal, este numero ya no toca.
+            if (ChannelName == channel.Name)
+                _view.SetTitle(title);
+        });
     }
 
     /// <summary>Ya hay reproductor (OnStart): a la primera direccion o a pedirla.</summary>
@@ -302,6 +442,12 @@ public sealed class PlayerPresenter
 /// <summary>Moverse por la lista del reproductor con CANAL+ / CANAL-, sin Android.</summary>
 public static class PlayerLogic
 {
+    /// <summary>
+    /// Al salir al inicio, el canal se queda en una ventanita: solo la tele (la radio ya sigue
+    /// sonando sola), solo con algo puesto y solo si el sistema lo admite.
+    /// </summary>
+    public static bool AutoPip(MediaKind kind, bool supported, bool playing) => kind == MediaKind.Tv && supported && playing;
+
     /// <summary>Posicion del canal con ese nombre (sin mirar mayusculas), o -1.</summary>
     public static int IndexOf(IReadOnlyList<Channel> channels, string name) => HomeLogic.IndexOf(channels, name);
 

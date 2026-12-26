@@ -17,8 +17,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>TdtOnline</RootNamespace>
     <ApplicationId>com.socratic.tdtonline</ApplicationId>
-    <ApplicationDisplayVersion>2026.12.13.0</ApplicationDisplayVersion>
-    <ApplicationVersion>2026121300</ApplicationVersion>
+    <ApplicationDisplayVersion>2026.12.26.6</ApplicationDisplayVersion>
+    <ApplicationVersion>2026122606</ApplicationVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <!-- Los dos bancos viven dentro de esta carpeta; ningun fichero suyo (ni el Java, jar y aar que
@@ -43,6 +43,9 @@
     <Content Remove="TdtOnline.Tests\**;TdtOnline.DeviceTests\**" />
     <EmbeddedResource Remove="TdtOnline.Tests\**;TdtOnline.DeviceTests\**" />
     <AndroidResource Remove="TdtOnline.DeviceTests\**" />
+    <!-- El oyente de errores del reproductor, en Java (ver Platform\PlayerErrors.cs). Sin enlace: se crea por JNI. -->
+    <AndroidJavaSource Remove="Platform\Java\**" />
+    <AndroidJavaSource Include="Platform\Java\PlayerErrorListener.java" Bind="false" />
   </ItemGroup>
 
   <ItemGroup>
@@ -52,6 +55,8 @@
     <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Hls" Version="1.11.0" />
     <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Dash" Version="1.11.0" />
     <PackageReference Include="Xamarin.AndroidX.Media3.UI" Version="1.11.0" />
+    <!-- Session: la radio en la pantalla de bloqueo, la notificacion, los auriculares y Android Auto. -->
+    <PackageReference Include="Xamarin.AndroidX.Media3.Session" Version="1.11.0" />
     <PackageReference Include="Xamarin.AndroidX.RecyclerView" Version="1.4.0.6" />
     <PackageReference Include="Xamarin.AndroidX.AppCompat" Version="1.8.0" />
   </ItemGroup>

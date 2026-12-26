@@ -7,6 +7,20 @@
   <!-- WAKE_LOCK: la radio sigue sonando con la pantalla apagada (ExoPlayer mantiene la wifi
        despierta mientras suena). Permiso normal: no se pide al usuario. -->
   <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <!-- La radio suena en un servicio en primer plano de tipo «reproduccion de medios»
+       (PlaybackService): la notificacion con la emisora, la pantalla de bloqueo, los auriculares y
+       Android Auto. Permisos normales: no se piden al usuario (hay que declararlos en Play). -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <!-- POST_NOTIFICATIONS: los avisos de la parrilla («avisame cuando empiece»). Se pide la primera
+       vez que se pone uno, nunca al arrancar. RECEIVE_BOOT_COMPLETED: volver a programarlos al
+       encender el dispositivo (Android borra las alarmas al apagarse). -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- La fila de favoritos de la pantalla de inicio de Android TV (TvHomeChannel). Permisos normales:
+       no se piden al usuario y en el movil no hacen nada. -->
+  <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+  <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
   <!--
     Android TV: ni pantalla tactil ni la biblioteca Leanback son obligatorias, asi que Play ofrece
@@ -14,6 +28,9 @@
   -->
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
   <uses-feature android:name="android.software.leanback" android:required="false" />
+  <uses-feature android:name="android.software.picture_in_picture" android:required="false" />
+  <uses-feature android:name="android.software.app_widgets" android:required="false" />
+  <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
   <!--
     enableOnBackInvokedCallback="false": con targetSdk 36, Android 16 activa el «atras predictivo» y
@@ -27,5 +44,15 @@
                android:allowBackup="true"
                android:supportsRtl="true"
                android:theme="@style/AppTheme"
-               android:usesCleartextTraffic="true" />
+               android:usesCleartextTraffic="true">
+    <!-- Android Auto: la radio con su biblioteca (PlaybackService). -->
+    <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+  </application>
+
+  <!-- Que el boton del microfono pueda abrir el reconocimiento de voz del sistema (Android 11+ lo exige para verlo). -->
+  <queries>
+    <intent>
+      <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+    </intent>
+  </queries>
 </manifest>

@@ -43,6 +43,33 @@
                 android:textSize="22sp"
                 android:textStyle="bold" />
 
+            <!-- Temporizador para apagar: 15, 30, 60 o 90 minutos. -->
+            <ImageView
+                android:id="@+id/btn_sleep"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="12dp"
+                android:padding="4dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_timer"
+                android:focusable="true"
+                android:clickable="true"
+                android:contentDescription="@null" />
+
+            <!-- Imagen en ventana (solo la tele y donde el sistema la admite). -->
+            <ImageView
+                android:id="@+id/btn_pip"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="12dp"
+                android:padding="4dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_pip"
+                android:focusable="true"
+                android:clickable="true"
+                android:visibility="gone"
+                android:contentDescription="@null" />
+
             <ImageView
                 android:id="@+id/btn_player_favorite"
                 android:layout_width="32dp"
@@ -54,6 +81,16 @@
                 android:clickable="true"
                 android:contentDescription="@null" />
         </LinearLayout>
+
+        <!-- «Se apaga en 28 min»: solo con el temporizador puesto. -->
+        <TextView
+            android:id="@+id/sleepStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/epgInfo"
@@ -76,6 +113,23 @@
             android:textSize="12sp"
             android:visibility="gone" />
     </LinearLayout>
+
+    <!-- Lo que se va marcando con las cifras del mando, arriba a la derecha como en una tele. -->
+    <TextView
+        android:id="@+id/numberEntry"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_margin="24dp"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:background="#CC000000"
+        android:textColor="@android:color/white"
+        android:textSize="40sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/error"

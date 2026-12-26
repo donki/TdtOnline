@@ -19,6 +19,10 @@ public sealed class UserPreferences
     private const string KeyListsVersion = "list_urls_version";
     private const string KeyRadioTip = "radio_tip_shown";
     private const string KeyChannelLanguage = "channel_language";
+    private const string KeyStartWithLast = "start_with_last_channel";
+    private const string KeyCardPreview = "card_preview";
+    private const string KeyTvHomeChannel = "tv_home_channel_id";
+    private const string KeyTvHomeSignature = "tv_home_signature";
 
     /// <summary>El ambito de las preferencias de la radio.</summary>
     public const string RadioScope = "radio";
@@ -108,6 +112,35 @@ public sealed class UserPreferences
         _prefs.PutStringSet(_favoritesKey, set);
         FavoriteChanged?.Invoke(channelName, isNowFavorite);
         return isNowFavorite;
+    }
+
+    /// <summary>
+    /// Al abrir la aplicacion se pone el ultimo canal, como una tele al encenderla. Mientras el
+    /// usuario no lo cambie en Ajustes vale <paramref name="byDefault"/>: si en una tele, no en el movil.
+    /// </summary>
+    public bool StartWithLastChannel(bool byDefault) => _prefs.GetInt(KeyStartWithLast, -1) is var v && v >= 0 ? v == 1 : byDefault;
+
+    public void SetStartWithLastChannel(bool value) => _prefs.PutInt(KeyStartWithLast, value ? 1 : 0);
+
+    /// <summary>En la tele, que botones de canal enseñan la emision en vez del logotipo. De fabrica, el que tiene el foco.</summary>
+    public PreviewMode Preview
+    {
+        get => _prefs.GetInt(KeyCardPreview, -1) is var v && Enum.IsDefined((PreviewMode)v) ? (PreviewMode)v : PreviewMode.Focused;
+        set => _prefs.PutInt(KeyCardPreview, (int)value);
+    }
+
+    /// <summary>El canal de la pantalla de inicio de Android TV (su numero en el proveedor de la tele); 0 = aun no hay.</summary>
+    public long TvHomeChannelId
+    {
+        get => long.TryParse(_prefs.GetString(KeyTvHomeChannel, null), out var id) ? id : 0;
+        set => _prefs.PutString(KeyTvHomeChannel, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Lo que se puso la ultima vez en esa fila (<see cref="HomeSurfaces.Signature"/>): si no cambia, no se rehace.</summary>
+    public string TvHomeSignature
+    {
+        get => _prefs.GetString(KeyTvHomeSignature, string.Empty) ?? string.Empty;
+        set => _prefs.PutString(KeyTvHomeSignature, value);
     }
 
     /// <summary>Ya se ha dicho una vez que la radio sigue sonando al salir.</summary>

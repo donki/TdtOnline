@@ -256,6 +256,7 @@ public static class Bench
         server.Set("/logo.png", "image/png", Logo(64));
         server.Set("/logo-enorme.png", "image/png", Logo(3000));
         server.Set("/audio.mp3", "audio/wav", Silence(seconds: 120));
+        server.Set("/video.mp4", "video/mp4", Asset("video.mp4"));
         return server;
     }
 
@@ -284,7 +285,7 @@ public static class Bench
                 new { name = "Generalistas", channels = new[]
                 {
                     Ch("La 1", "La 1.TV", [broken, audio], "spa"),
-                    Ch("La 2", "La 2.TV", [audio], "spa"),
+                    Ch("La 2", "La 2.TV", [root + "/video.mp4"], "spa"),
                     Ch("Canal Roto", null, [broken], "spa"),
                 } },
                 new { name = "Autonomicas", channels = Enumerable.Range(1, 9)
@@ -297,6 +298,15 @@ public static class Bench
                 } },
             },
         });
+    }
+
+    /// <summary>Un fichero de Assets: el video es la carta de ajuste que genera ffmpeg (testsrc).</summary>
+    private static byte[] Asset(string name)
+    {
+        using var input = Application.Context.Assets!.Open(name);
+        using var copy = new MemoryStream();
+        input.CopyTo(copy);
+        return copy.ToArray();
     }
 
     private static string RadioJson(string root) => JsonSerializer.Serialize(new

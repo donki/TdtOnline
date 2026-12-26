@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Letra y marca de una linea a elegir (filtro de idioma y opciones de Ajustes): oscura sobre la linea clara en la que se esta. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="@color/page_background" />
+    <item android:state_selected="true" android:color="@color/page_background" />
+    <item android:color="@color/text_primary" />
+</selector>

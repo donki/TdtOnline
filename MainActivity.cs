@@ -1,4 +1,4 @@
-﻿using Android.Content;
+using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
@@ -7,6 +7,7 @@ using AndroidX.AppCompat.App;
 using AndroidX.RecyclerView.Widget;
 using TdtOnline.Localization;
 using TdtOnline.Models;
+using TdtOnline.Platform;
 using TdtOnline.Services;
 
 namespace TdtOnline;
@@ -35,8 +36,13 @@ namespace TdtOnline;
     LaunchMode = LaunchMode.SingleTop,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.KeyboardHidden)]
 [IntentFilter([Intent.ActionMain], Categories = [Intent.CategoryLauncher, Intent.CategoryLeanbackLauncher])]
+// Los enlaces que abren un canal desde fuera: la fila de la pantalla de inicio de la tele, el
+// widget, los accesos directos del icono y los avisos de la parrilla (DeepLink).
+[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault], DataScheme = DeepLink.Scheme, DataHost = DeepLink.Host)]
 public class MainActivity : AppCompatActivity, IHomeView
 {
+    private const int VoiceRequest = 41;
+
     /// <summary>Television o radio (<see cref="RadioActivity"/>).</summary>
     protected virtual MediaKind Kind => MediaKind.Tv;
 
@@ -50,8 +56,12 @@ public class MainActivity : AppCompatActivity, IHomeView
     private TextView _emptyHint = null!;
     private EditText _search = null!;
     private TextView _lastChannelView = null!;
+    private TextView _numberEntry = null!;
+    private readonly Android.OS.Handler _handler = new(Android.OS.Looper.MainLooper!);
+    private Java.Lang.Runnable _numberTimeout = null!;
 
     private ChannelAdapter _channels = null!;
+    private CardPreviews _preview = null!;
     private CategoryAdapter _categories = null!;
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -80,6 +90,9 @@ public class MainActivity : AppCompatActivity, IHomeView
             }
         };
         _lastChannelView = FindViewById<TextView>(Resource.Id.last_channel)!;
+        _numberEntry = FindViewById<TextView>(Resource.Id.number_entry)!;
+        _numberTimeout = new Java.Lang.Runnable(() => _presenter.NumberTimeout());
+        FindViewById<ImageButton>(Resource.Id.btn_voice)!.Click += (_, _) => _presenter.VoiceSearch();
 
         FindViewById<ImageButton>(Resource.Id.btn_about)!.Click += (_, _) => OpenAbout();
         FindViewById<ImageButton>(Resource.Id.btn_guide)!.Click += (_, _) => OpenGuide();
@@ -108,12 +121,66 @@ public class MainActivity : AppCompatActivity, IHomeView
         _channelsView = FindViewById<RecyclerView>(Resource.Id.channels)!;
         var metrics = Resources!.DisplayMetrics!;
         _channelsView.SetLayoutManager(new GridLayoutManager(this, HomeLogic.Columns(metrics.WidthPixels, metrics.Density)));
-        _channels = new ChannelAdapter(new LogoLoader(cache), _presenter, CardKey, Kind);
+        _preview = new CardPreviews(this, VisibleCards);
+        _channels = new ChannelAdapter(new LogoLoader(cache), _presenter, CardKey, Kind, _preview);
         _channelsView.SetAdapter(_channels);
 
         OnBackPressedDispatcher.AddCallback(this, new BackCallback(_presenter));
 
+        // Un canal que abrir nada mas llegar la lista: el de un enlace de fuera o, al encender la app
+        // en frio (en la tele, si asi esta en Ajustes), el ultimo que se vio.
+        var link = OpenLink(Intent);
+        var coldStart = savedInstanceState is null && Kind == MediaKind.Tv && Intent?.Action == Intent.ActionMain;
+        var startWith = HomeLogic.StartupChannel(link, coldStart, prefs.StartWithLastChannel(TvHomeChannel.IsTelevision(this)), prefs.LastChannel);
+        if (startWith is not null)
+            _presenter.Open(startWith);
+
         _ = _presenter.StartAsync();
+    }
+
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        if (OpenLink(intent) is { } name)
+            _presenter.Open(name);
+    }
+
+    /// <summary>
+    /// El canal del enlace, si es de esta pantalla. Uno de la radio que llega a la de la tele se pasa
+    /// a la radio (null aqui).
+    /// </summary>
+    private string? OpenLink(Intent? intent)
+    {
+        if (DeepLink.Parse(intent?.DataString) is not { } link)
+            return null;
+
+        if (link.Kind == Kind)
+            return link.Name;
+
+        if (link.Kind == MediaKind.Radio)
+            StartActivity(new Intent(this, typeof(RadioActivity)).SetData(intent!.Data));
+        return null;
+    }
+
+    public override bool OnSearchRequested()
+    {
+        _presenter.VoiceSearch();
+        return true;
+    }
+
+    protected override void OnActivityResult(int requestCode, [Android.Runtime.GeneratedEnum] Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode != VoiceRequest || resultCode != Result.Ok)
+            return;
+
+        var heard = data?.GetStringArrayListExtra(Android.Speech.RecognizerIntent.ExtraResults)?.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(heard))
+            return;
+
+        // Lo oido, en el buscador: filtra solo (TextChanged) y el foco pasa a los resultados.
+        _search.Text = heard;
+        LeaveSearch();
     }
 
     private sealed class BackCallback(HomePresenter presenter) : AndroidX.Activity.OnBackPressedCallback(true)
@@ -125,6 +192,33 @@ public class MainActivity : AppCompatActivity, IHomeView
     {
         base.OnResume();
         _ = _presenter.ResumeAsync();
+
+        // La emision en los botones: solo en la tele, donde hay un boton con el foco.
+        var mode = Kind == MediaKind.Tv && TvHomeChannel.IsTelevision(this) ? new UserPreferences(this, Kind).Preview : PreviewMode.Off;
+        if (_preview.Start(mode))
+            _channels.RefreshAll();
+        if (_channelsView.FocusedChild is { } card)
+            _preview.Focus(card);
+    }
+
+    private List<(View Card, Channel Channel)> VisibleCards()
+    {
+        var cards = new List<(View, Channel)>();
+        for (var i = 0; i < _channelsView.ChildCount; i++)
+        {
+            var card = _channelsView.GetChildAt(i)!;
+            if (_channels.ChannelAt(_channelsView.GetChildAdapterPosition(card)) is { } channel)
+                cards.Add((card, channel));
+        }
+
+        return cards;
+    }
+
+    /// <summary>Suelta los decodificadores antes de que los pida el reproductor: las teles tienen uno o dos.</summary>
+    protected override void OnPause()
+    {
+        _preview.Release();
+        base.OnPause();
     }
 
     public override bool OnKeyDown([Android.Runtime.GeneratedEnum] Keycode keyCode, KeyEvent? e) =>
@@ -215,11 +309,20 @@ public class MainActivity : AppCompatActivity, IHomeView
 
     public void ShowChannels(IReadOnlyList<Channel> channels)
     {
+        // La lista puede rehacerse mientras se recorre (a los segundos de abrir entran los canales
+        // comprobados despues): el boton con el foco desaparecia y Android lo mandaba al primero de la
+        // cabecera (2026-12-26). Se sigue en el mismo canal, o en el primero si ya no esta.
+        var focused = _channelsView.FocusedChild is { } card
+            ? _channels.ChannelAt(_channelsView.GetChildAdapterPosition(card))?.Name ?? string.Empty
+            : null;
         _channels.Submit(channels);
-        _channelsView.ScrollToPosition(0);
+        if (focused is null || channels.Count == 0)
+            _channelsView.ScrollToPosition(0);
+        else
+            FocusCardAt(Math.Max(0, HomeLogic.IndexOf(channels, focused)));
     }
 
-    public void RefreshCards() => _channels.NotifyDataSetChanged();
+    public void RefreshCards() => _channels.RefreshTexts();
 
     public void ShowHint(string? hint)
     {
@@ -275,6 +378,48 @@ public class MainActivity : AppCompatActivity, IHomeView
     public void OpenRadio() => StartActivity(new Intent(this, typeof(RadioActivity)));
 
     public void Close() => Finish();
+
+    public void ShowNumberEntry(string? typed)
+    {
+        _numberEntry.Visibility = typed is null ? ViewStates.Gone : ViewStates.Visible;
+        if (typed is not null)
+            _numberEntry.Text = typed;
+    }
+
+    public void ScheduleNumberTimeout(TimeSpan after)
+    {
+        _handler.RemoveCallbacks(_numberTimeout);
+        _handler.PostDelayed(_numberTimeout, (long)after.TotalMilliseconds);
+    }
+
+    public bool StartVoiceSearch()
+    {
+        var intent = new Intent(Android.Speech.RecognizerIntent.ActionRecognizeSpeech)
+            .PutExtra(Android.Speech.RecognizerIntent.ExtraLanguageModel, Android.Speech.RecognizerIntent.LanguageModelFreeForm)!
+            .PutExtra(Android.Speech.RecognizerIntent.ExtraLanguage, Loc.Language == "es" ? "es-ES" : "en-US")!
+            .PutExtra(Android.Speech.RecognizerIntent.ExtraPrompt, Loc.Get(Loc.For("SearchHint", Kind)))!;
+        if (intent.ResolveActivity(PackageManager!) is null)
+            return false;
+
+        try
+        {
+            StartActivityForResult(intent, VoiceRequest);
+            return true;
+        }
+        catch (ActivityNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public void FocusSearch()
+    {
+        _search.RequestFocus();
+        var imm = (Android.Views.InputMethods.InputMethodManager?)GetSystemService(InputMethodService);
+        imm?.ShowSoftInput(_search, Android.Views.InputMethods.ShowFlags.Implicit);
+    }
+
+    public void SurfacesChanged(IReadOnlyList<Category> raw) => AppSurfaces.UpdateInBackground(this, raw);
 
     // =====================================================================
     //  Foco de la cruceta
@@ -416,7 +561,7 @@ public class MainActivity : AppCompatActivity, IHomeView
         private sealed class Holder(View view) : RecyclerView.ViewHolder(view);
     }
 
-    private sealed class ChannelAdapter(LogoLoader logos, HomePresenter presenter, Func<int, Keycode, bool> onKey, MediaKind kind) : RecyclerView.Adapter
+    private sealed class ChannelAdapter(LogoLoader logos, HomePresenter presenter, Func<int, Keycode, bool> onKey, MediaKind kind, CardPreviews preview) : RecyclerView.Adapter
     {
         private IReadOnlyList<Channel> _items = [];
 
@@ -425,6 +570,16 @@ public class MainActivity : AppCompatActivity, IHomeView
             _items = items;
             NotifyDataSetChanged();
         }
+
+        // Con «payload» la lista repinta los mismos botones: con NotifyDataSetChanged los quita y los
+        // vuelve a poner, y el que tenia el foco lo perdia al llegar la guia (2026-12-26).
+        private static readonly Java.Lang.String TextsOnly = new("texts");
+        private static readonly Java.Lang.String Everything = new("all");
+
+        /// <summary>Los textos (la guia, el numero, la estrella), sin tocar el logotipo ni la emision.</summary>
+        public void RefreshTexts() => NotifyItemRangeChanged(0, _items.Count, TextsOnly);
+
+        public void RefreshAll() => NotifyItemRangeChanged(0, _items.Count, Everything);
 
         public override int ItemCount => _items.Count;
 
@@ -439,7 +594,22 @@ public class MainActivity : AppCompatActivity, IHomeView
             view.Click += (_, _) => WithChannel(holder, presenter.Play);
             view.LongClick += (_, _) => WithChannel(holder, presenter.ToggleFavorite);
             holder.FavoriteBadge.Click += (_, _) => WithChannel(holder, presenter.ToggleFavorite);
+            view.FocusChange += (_, args) =>
+            {
+                if (args.HasFocus)
+                    preview.Focus(view);
+                else
+                    preview.Unfocus(view);
+            };
             return holder;
+        }
+
+        public Channel? ChannelAt(int position) => position >= 0 && position < _items.Count ? _items[position] : null;
+
+        public override void OnViewRecycled(Java.Lang.Object holder)
+        {
+            preview.Recycle(((RecyclerView.ViewHolder)holder).ItemView);
+            base.OnViewRecycled(holder);
         }
 
         private void WithChannel(Holder holder, Action<Channel> action)
@@ -448,15 +618,28 @@ public class MainActivity : AppCompatActivity, IHomeView
                 action(_items[holder.BindingAdapterPosition]);
         }
 
+        public override void OnBindViewHolder(RecyclerView.ViewHolder holder, int position, IList<Java.Lang.Object> payloads)
+        {
+            if (payloads.Count > 0 && payloads.All(p => p.ToString() == "texts"))
+                BindTexts((Holder)holder, _items[position]);
+            else
+                OnBindViewHolder(holder, position);
+        }
+
         public override void OnBindViewHolder(RecyclerView.ViewHolder holder, int position)
         {
             var h = (Holder)holder;
             var channel = _items[position];
-            h.Name.Text = channel.Name;
             logos.Load(h.Logo, channel.LogoUrl);
+            preview.Bind(h.ItemView, channel);
+            BindTexts(h, channel);
+        }
 
-            // Estado de favorito y programa en emision segun la guia.
-            var (isFav, program) = presenter.Card(channel);
+        private void BindTexts(Holder h, Channel channel)
+        {
+            // Nombre con su numero, estado de favorito y programa en emision segun la guia.
+            var (isFav, program, name) = presenter.Card(channel);
+            h.Name.Text = name;
             h.FavoriteBadge.SetImageResource(isFav ? Resource.Drawable.ic_star_filled : Resource.Drawable.ic_star_outline);
             h.FavoriteBadge.Alpha = isFav ? 1f : 0.55f;
             h.EpgProgram.Visibility = program is null ? ViewStates.Gone : ViewStates.Visible;

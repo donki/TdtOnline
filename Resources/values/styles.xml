@@ -29,6 +29,20 @@
         <item name="android:clickable">true</item>
     </style>
 
+    <!-- Una opcion a elegir entre varias: con el foco del mando va en claro, como en el filtro. -->
+    <style name="OptionRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:background">@drawable/option_row_background</item>
+        <item name="android:buttonTint">@color/filter_row_text</item>
+        <item name="android:textColor">@color/filter_row_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:focusable">true</item>
+    </style>
+
     <!-- Estilos de «Acerca de»: tarjeta, titulo de tarjeta, texto, pista, boton de contorno. -->
     <style name="AboutCard">
         <item name="android:layout_width">match_parent</item>

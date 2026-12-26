@@ -33,6 +33,39 @@
                 android:textColor="@color/text_primary" />
         </LinearLayout>
 
+        <!-- Al abrir: poner el ultimo canal, como una tele al encenderla. -->
+        <LinearLayout style="@style/AboutCard">
+            <TextView android:id="@+id/startup_title" style="@style/AboutCardTitle" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/start_with_last"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:textSize="15sp"
+                android:textColor="@color/text_primary"
+                android:focusable="true" />
+
+            <TextView android:id="@+id/startup_hint" style="@style/AboutHint" android:layout_marginTop="4dp" />
+        </LinearLayout>
+
+        <!-- Botones de los canales: logotipo o la emision, en uno o en todos (solo en la tele). -->
+        <LinearLayout android:id="@+id/preview_card" style="@style/AboutCard">
+            <TextView android:id="@+id/preview_title" style="@style/AboutCardTitle" />
+
+            <RadioGroup
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <RadioButton android:id="@+id/preview_off" style="@style/OptionRow" />
+                <RadioButton android:id="@+id/preview_focused" style="@style/OptionRow" />
+                <RadioButton android:id="@+id/preview_all" style="@style/OptionRow" />
+            </RadioGroup>
+
+            <TextView android:id="@+id/preview_hint" style="@style/AboutHint" android:layout_marginTop="4dp" />
+        </LinearLayout>
+
         <!-- Listas de canales -->
         <LinearLayout style="@style/AboutCard">
             <TextView android:id="@+id/lists_title" style="@style/AboutCardTitle" />

@@ -83,6 +83,21 @@ public sealed class FakeHomeView : IHomeView
     public void OpenAbout() => Opened.Add("about");
     public void OpenGuide() => Opened.Add("guide");
     public void OpenRadio() => Opened.Add("radio");
+    public List<string?> NumberEntries { get; } = [];
+    public void ShowNumberEntry(string? typed) => NumberEntries.Add(typed);
+    public List<TimeSpan> NumberTimeouts { get; } = [];
+    public void ScheduleNumberTimeout(TimeSpan after) => NumberTimeouts.Add(after);
+    public int SearchFocused { get; private set; }
+    public void FocusSearch() => SearchFocused++;
+    public int VoiceSearches { get; private set; }
+    public bool HasVoice { get; set; }
+    public bool StartVoiceSearch()
+    {
+        VoiceSearches++;
+        return HasVoice;
+    }
+    public List<IReadOnlyList<Category>> Surfaces { get; } = [];
+    public void SurfacesChanged(IReadOnlyList<Category> categories) => Surfaces.Add(categories);
     public int Closed { get; private set; }
     public void Close() => Closed++;
 }
@@ -111,6 +126,16 @@ public sealed class FakePlayerView : IPlayerView
     public void PlayUrl(string url) => Played.Add(url);
     public List<string?> Artwork { get; } = [];
     public void ShowArtwork(string? logoUrl) => Artwork.Add(logoUrl);
+    public List<string?> NumberEntries { get; } = [];
+    public void ShowNumberEntry(string? typed) => NumberEntries.Add(typed);
+    public List<TimeSpan> NumberTimeouts { get; } = [];
+    public void ScheduleNumberTimeout(TimeSpan after) => NumberTimeouts.Add(after);
+    public List<TimeSpan?> SleepChecks { get; } = [];
+    public void ScheduleSleep(TimeSpan? after) => SleepChecks.Add(after);
+    public List<string?> SleepStatuses { get; } = [];
+    public void ShowSleepStatus(string? text) => SleepStatuses.Add(text);
+    public int SleepsFinished { get; private set; }
+    public void SleepFinished() => SleepsFinished++;
 }
 
 /// <summary>La parrilla sin Android.</summary>
@@ -141,6 +166,12 @@ public sealed class FakeGuideView : IGuideView
     public void SetTitle(string text) => Title = text;
     public string? Detail { get; private set; } = "sin tocar";
     public void ShowDetail(string? text) => Detail = text;
+    public List<string> Messages { get; } = [];
+    public void ShowMessage(string text) => Messages.Add(text);
+    public int Refreshes { get; private set; }
+    public void RefreshPrograms() => Refreshes++;
+    public List<(ProgramReminder Reminder, bool On)> Reminders { get; } = [];
+    public void ScheduleReminder(ProgramReminder reminder, bool on) => Reminders.Add((reminder, on));
 }
 
 /// <summary>Ajustes sin Android.</summary>
@@ -153,4 +184,8 @@ public sealed class FakeSettingsView : ISettingsView
     public void ShowMessage(string text) => Messages.Add(text);
     public void ShowLists(IReadOnlyList<(string Url, string? Label)> lists) => Lists = lists;
     public void ClearInput() => Cleared++;
+    public bool? StartWithLast { get; private set; }
+    public void ShowStartWithLast(bool on) => StartWithLast = on;
+    public PreviewMode? Preview { get; private set; }
+    public void ShowPreview(PreviewMode? mode) => Preview = mode;
 }

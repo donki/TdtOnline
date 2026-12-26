@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La marca solo sale en el idioma elegido (activated). constantSize: el hueco se mide antes de marcarlo. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android" android:constantSize="true">
+    <item android:state_activated="true" android:drawable="@drawable/ic_check" />
+    <item android:drawable="@android:color/transparent" />
+</selector>
